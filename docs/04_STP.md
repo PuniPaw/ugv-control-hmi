@@ -4,7 +4,7 @@
 |---|---|
 | 문서번호 | UGVC-STP-001 |
 | 시스템 | AI 표적 탐지 기반 UGV 원격 관제 시스템 (가칭 UGVC) |
-| 버전 | v0.36 (초안) |
+| 버전 | v0.37 (초안) |
 | 작성일 | 2026-11-10 |
 | 관련 문서 | UGVC-SRS-001 v0.13, UGVC-ICD-001 v0.16, UGVC-SDD-001 v0.9.2, ADR-002 |
 
@@ -48,6 +48,7 @@
 | v0.34 | 2026-11-27 | 경로 보고·STANDBY 기동(SRS v0.13 REQ-CMD-007·REQ-SAFE-003, ICD v0.16 6.6·7.1 `route`, SDD v0.9, PR #62가 먼저 병합되어 이 PR의 v0.32를 v0.34로 다시 매김): 3.26 TC-CMD-007-01~12(ROUTE 검증 ⑥⑦⑧ 벡터, codec, GW 별도 스트림, IF-03 `route`, SIM 남은 경로·상한 32, `RouteReporter` 가짜 시각, SIM 본체, SIM → GW → WebSocket), 3.27 TC-SAFE-003-01~03 신설. STANDBY 기동에 맞춰 TC-SAFE-001-01·03·06의 기동 상태를 STANDBY로, TC-SAFE-002-06·07의 주행 재개를 RTB에서 WAYPOINT로(시작 위치에서 RTB는 바로 도착), TC-SAFE-001-07의 3.0s 판정에 1 ms 여유(같은 시각의 1Hz ROUTE), TC-HMI-001-03은 먼저 WAYPOINT로 주행시키고 진행 방향 90°. 2.7 SIM 운동 모사 예외의 시험 목록 |
 | v0.35 | 2026-11-27 | PR #63 1차 리뷰 반영(SDD v0.9.1): TC-CMD-007-16(두절 3.0s 시각과 1Hz ROUTE가 겹쳐도 낡은 경로를 보내지 않음, 10Hz·0.4Hz) 추가. TC와 시험 1:1로 TC-CMD-007-03을 -03(C++)·-13(Python 벡터)·-14(Python 길이)로, -09를 -09·-15(멈춘 뒤)로 나눔. TC-CMD-007-10 기대값 숫자(0·1·2·3·4s), TC-CMD-007-11 시간 기준(빈 경로 1.5s, 즉시성은 GW 시각 차 300ms). TC-SAFE-001-06은 시작 직후 WAYPOINT로 주행시켜 정지 전후를 구분(STANDBY 기동 뒤 "위치 고정"이 아무것도 검증하지 않던 것). 4장 시연 점검은 각 단계 끝에 HMI 폐기 0 |
 | v0.36 | 2026-11-27 | PR #63 2차 리뷰 반영(SDD v0.9.2): TC-CMD-007-17(Failsafe 기한이 예정 시각과 겹치지 않아도 빈 ROUTE는 기한 뒤 0.1s 안, 수신 시간 초과 뒤 낡은 시각으로 판정하던 것) 추가 |
+| v0.37 | 2026-11-29 | 경로점 시연 점검(이슈 #64): TC-HMI-001-13(D) 추가. 실제 SIM ROUTE로 경로점 번호 1..n·현재 목표 하나, 첫 점 도착 뒤 번호를 다시 매김, 차량 LOST·GW 끊김에서 Leaflet 경로 pane의 실제 class `stale`(prop `data-route-stale`이 아님), GW 재접속 뒤에는 이 연결에서 route를 받은 뒤에만 흐림 해제. 3.10 후속 범위 문구를 지우고 4장 시연 점검을 11단계로 |
 
 ---
 
@@ -266,7 +267,7 @@ GW의 이벤트는 콜백이 아니라 반환값이다. 링크 전이는 `Gatewa
 
 ### 3.10 REQ-HMI-001 지도 표시 (위치, 진행 방향, 궤적)
 
-**후속 범위:** REQ-HMI-001의 "경로점" 표시는 단위 시험(TC-HMI-001-11·12)으로 확인한다. 실제 GW·SIM의 ROUTE로 지도에 그려지는지 보는 시연 점검(D)은 GW·SIM ROUTE 구현이 병합된 뒤 `smoke.mjs`에 추가한다(화면 속성 `data-route-count`·`data-route-stale`, 경로점 `data-order`·`data-current`). U는 `hmi/tests/`, D는 `hmi/e2e/smoke.mjs`(4장).
+REQ-HMI-001의 "경로점" 표시는 단위 시험(TC-HMI-001-11·12)과, 실제 GW·SIM의 ROUTE로 지도 DOM을 보는 시연 점검(TC-HMI-001-13)으로 확인한다. U는 `hmi/tests/`, D는 `hmi/e2e/smoke.mjs`(4장).
 
 | TC ID | 수준 | 내용 | 기대 결과 | 테스트 |
 |---|---|---|---|---|
@@ -282,6 +283,7 @@ GW의 이벤트는 콜백이 아니라 반환값이다. 링크 전이는 `Gatewa
 | TC-HMI-001-10 | U | 유효 위치 사이 텔레메트리 seq 간격: 9개 빠짐, 10개 빠짐, 무효 1 + 빠짐 9, u32 순환(2개·25개 빠짐), seq 역행(500 → 3), 같은 seq 재수신 | 9개는 한 구간, 10개 이상은 두 구간 (GPS 무효와 빠진 표본을 같이 셈), 순환을 올바로 셈, 역행은 두 구간, 같은 seq는 점을 다시 붙이지 않음 | `hmiState.test.ts > REQ_HMI_001 a gap of 10 or more telemetry seq numbers breaks the track, 9 does not` |
 | TC-HMI-001-11 | U | route 3개 → 맨 앞을 뺀 route 2개, 그 상태(2개)에 각각 telemetry, 차량 LOST 뒤 IF-03 연결 끊김, 빈 route를 따로 적용 | 받기 전 경로 없음(null), 받은 순서 그대로 보관([0]이 지금 향하는 점), 새 route로 통째 바뀜, 이전 상태는 그대로, 다른 메시지는 경로 배열 참조를 바꾸지 않음(지도는 참조가 바뀔 때만 다시 그림), 끊김·LOST 뒤에도 마지막 경로 유지, 빈 route는 빈 경로 | `hmiState.test.ts > REQ_HMI_001 the route replaces the remaining waypoints in visit order and survives as the previous value` |
 | TC-HMI-001-12 | U | HmiController에 가짜 소켓 텍스트로 route(ICD 7.1 형식) 2개 → 1개, 이어서 IF-03 연결 끊김(close 1006) | 접속 직후 route 전에는 경로 없음, 화면 판정 `present().route`가 방문 순서대로 두 점(흐림 아님), 도착 뒤 한 점, 끊김 뒤 같은 한 점을 흐림으로 | `hmiController.test.ts > REQ_HMI_001 the route from the GW reaches the map view in visit order and stays as the dimmed previous value after a disconnect` |
+| TC-HMI-001-13 | D | 다시 기동한 SIM(STANDBY, 빈 경로)에 WAYPOINT 3개(시작 위치 동쪽 약 30m, 그 뒤 수백 m 밖 두 점)를 보내 주행시킨다. 첫 점 도착 뒤 SIM을 SIGSTOP으로 Failsafe(3.0s)보다 짧게 멈췄다가(차량 LOST) 다시 돌리고, 이어서 GW를 멈췄다가 같은 포트로 다시 띄운다 | 경로점 마커(`[data-testid=waypoint]`)는 처음 0개, WAYPOINT 뒤 3개이고 `data-order`가 1·2·3, `data-current="true"`는 1번 하나. 첫 점 도착 뒤 2개(1·2)이고 새 1·2번의 Leaflet 레이어 좌표가 이전 2·3번과 같음. 차량 LOST와 GW 연결 끊김 동안 `.leaflet-route-pane`의 실제 class에 `stale`, 회복 뒤 같은 두 점으로 `stale` 없음. GW 재접속 뒤 `stale`이 풀린 것은 한 번이고 그때 새 소켓에서 route를 1개 이상 받았음(페이지 안 `MutationObserver` 기록). 변이 확인: `MapView.vue`의 pane 클래스 토글을 없애면 LOST 단계에서, 화면 판정에서 이 연결의 route 수신 조건을 빼면 GW 재접속 단계에서 실패 | `hmi/e2e/smoke.mjs` 6·6b·6c단계 |
 
 ### 3.11 REQ-HMI-002 상태 패널
 
@@ -584,7 +586,7 @@ U는 vitest(순수 함수 `state/alerts.ts`, `HmiController`), D는 시연 점�
 - **합격 기준**: 30개 간격 모두 1000 ± 100ms, 모든 패킷이 검증 규칙 ①~⑤를 통과
 - **자동화**: `tests/integration/test_stp_com.py::test_REQ_COM_007_heartbeat_interval` (`-m slow`)
 
-### TC-HMI-001-03, TC-HMI-002-03, TC-HMI-003-08, TC-HMI-004-07, TC-HMI-006-01, TC-HMI-006-11, TC-CMD-001-08·09, TC-CMD-004-02 시연 점검
+### TC-HMI-001-03·13, TC-HMI-002-03, TC-HMI-003-08, TC-HMI-004-07, TC-HMI-006-01, TC-HMI-006-11, TC-CMD-001-08·09, TC-CMD-004-02 시연 점검
 
 1. `gateway/build/ugvc_gateway`를 빌드하고 `hmi/`에서 `npm install`을 한다.
 2. 저장소 루트에서 세 번 실행한다:
@@ -601,7 +603,7 @@ NODE_PATH=$(npm root -g) node hmi/e2e/smoke.mjs --clock-skew 3000
 NODE_PATH=$(npm root -g) node hmi/e2e/smoke.mjs --clock-skew -5000
 ```
 
-3. 스크립트가 GW(빈 포트), vite, chromium을 띄우고 8단계(GW 접속 → SIM 송신 → 시계 +3초 계단 변화 → 명령 확인·송신 → 결과 전 GW 재시작과 경고가 붙은 새 명령 → SIM 중지 → GW 중지 → GW 재시작)를 화면 속성(`data-level`, `data-stale`, `data-heading`, 경고의 `data-kind`·`data-state`), 지도 레이어 점 수(`__ugvcTrackPoints`), 정확한 문구, 배너 변화 기록, GW WebSocket 생성 횟수, GW 진단 기록의 `cmd sent` 줄로 확인한다. 3단계는 차량 LOST 경고 지연(3.23 측정 방법)을 출력한다. 페이지 오류가 하나라도 나거나, 단계 끝에 HMI가 형식 오류로 폐기한 IF-03 메시지(상태 패널 `discarded`)가 하나라도 있으면 실패한다(SIM이 1Hz로 보내는 `route`를 HMI가 알아듣는지도 여기서 드러난다).
+3. 스크립트가 GW(빈 포트), vite, chromium을 띄우고 11단계(GW 접속 → SIM 송신 → 시계 +3초 계단 변화 → 명령 확인·송신 → 결과 전 GW 재시작과 경고가 붙은 새 명령 → SIM 중지 → GW 중지 → GW 재시작 → SIM 다시 기동과 경로점 3개 → SIM 일시 정지 → GW 재시작)를 화면 속성(`data-level`, `data-stale`, `data-heading`, 경고의 `data-kind`·`data-state`, 경로점의 `data-order`·`data-current`, 경로 pane의 class), 지도 레이어 점 수(`__ugvcTrackPoints`), 정확한 문구, 배너 변화 기록, GW WebSocket 생성 횟수, GW 진단 기록의 `cmd sent` 줄로 확인한다. 3단계는 차량 LOST 경고 지연(3.23 측정 방법)을 출력한다. 페이지 오류가 하나라도 나거나, 단계 끝에 HMI가 형식 오류로 폐기한 IF-03 메시지(상태 패널 `discarded`)가 하나라도 있으면 실패한다(SIM이 1Hz로 보내는 `route`를 HMI가 알아듣는지도 여기서 드러난다).
 4. 합격: 세 번 모두 마지막 줄이 `PASS`이고, 실행 뒤 `ugvc_gateway`·`vite`·`ugvc_sim`(`python3 -m ugvc_sim`) 프로세스가 남지 않는다. 화면 캡처는 STR(05)에 붙인다.
 
 ---
