@@ -1,4 +1,4 @@
-// HMI 시연 점검 (STP 수준 D: TC-HMI-001-03, TC-HMI-002-03, TC-HMI-003-08, TC-HMI-004-07, TC-HMI-006-01, TC-HMI-006-11, TC-CMD-001-08·09, TC-CMD-004-02)
+// HMI 시연 점검 (STP 수준 D: TC-HMI-001-03·13, TC-HMI-002-03, TC-HMI-003-08, TC-HMI-004-07, TC-HMI-006-01, TC-HMI-006-11, TC-CMD-001-08·09, TC-CMD-004-02)
 // 실제 GW + SIM + HMI(vite dev)를 띄우고 브라우저(Playwright chromium)로 화면을 확인한다.
 //
 //   node e2e/smoke.mjs [--screenshot <png>] [--clock-skew <ms>]
@@ -145,6 +145,41 @@ async function ackAlert(page, kind) {
   await page.locator(`[data-testid="alert"][data-kind="${kind}"] [data-testid="alert-ack"]`).first().click();
 }
 
+/** 지도의 경로점 마커: 그려진 순서대로 번호(data-order), 현재 목표 여부(data-current), Leaflet 레이어 좌표(_leaflet_pos) */
+async function waypoints(page) {
+  return page.locator('[data-testid="waypoint"]').evaluateAll((els) =>
+    els.map((e) => {
+      const pos = e.parentElement?._leaflet_pos;
+      return { order: Number(e.dataset.order), current: e.dataset.current, pos: pos ? `${pos.x},${pos.y}` : null };
+    }),
+  );
+}
+
+/** 경로점이 n개 그려지고, 번호가 1..n으로 하나씩, data-current="true"는 1번 하나뿐일 때까지 기다린다. 번호순으로 돌려준다 */
+async function expectWaypoints(page, n, timeout = 3000) {
+  const deadline = Date.now() + timeout;
+  let wps = [];
+  for (;;) {
+    wps = await waypoints(page);
+    const orders = wps.map((w) => w.order).sort((a, b) => a - b);
+    const current = wps.filter((w) => w.current === "true");
+    const ok = wps.length === n && orders.every((o, i) => o === i + 1) && current.length === (n > 0 ? 1 : 0) && (n === 0 || current[0].order === 1)
+      && wps.every((w) => (w.current === "true" || w.current === "false") && w.pos !== null);
+    if (ok) return [...wps].sort((a, b) => a.order - b.order);
+    if (Date.now() > deadline) throw new Error(`경로점 ${n}개(1..${n}, 현재 목표 1번 하나) 기대, 실제 ${JSON.stringify(wps)}`);
+    await page.waitForTimeout(100);
+  }
+}
+
+/** Leaflet 경로 pane(.leaflet-route-pane)의 실제 class에 stale이 있는지가 기대값이 될 때까지 기다린다 */
+async function expectRoutePaneStale(page, stale, timeout = 3000) {
+  const sel = `.leaflet-route-pane${stale ? ".stale" : ":not(.stale)"}`;
+  await page.locator(sel).waitFor({ state: "attached", timeout }).catch(async () => {
+    const cls = await page.locator(".leaflet-route-pane").getAttribute("class");
+    throw new Error(`경로 pane stale ${stale} 기대, 실제 class "${cls}"`);
+  });
+}
+
 function checkPageErrors() {
   if (pageErrors.length) throw new Error(`페이지 오류: ${pageErrors.join(" | ")}`);
 }
@@ -179,18 +214,34 @@ async function scenario(browser) {
     // DOM에 들어간 시각(옮기지 않은 페이지 시계). GW와 브라우저가 같은 PC라 두 시계는 같다
     window.__lostLastRx = null;
     window.__lostAlertAt = null;
+    // 경로 흐림(TC-HMI-001-13): 지금 GW 소켓에서 받은 route 수. 이 리스너는 앱의 onmessage보다 먼저 붙으므로
+    // 앱이 route를 반영할 때 이미 세어져 있다
+    window.__routesOnSocket = 0;
     const WS = window.WebSocket;
     window.WebSocket = class extends WS {
       constructor(url, protocols) {
         super(url, protocols);
         if (!String(url).endsWith(gwPath)) return;
         window.__gwSocketsCreated += 1;
+        window.__routesOnSocket = 0;
+        const socketNo = window.__gwSocketsCreated;
         this.addEventListener("message", (e) => {
           const m = JSON.parse(e.data);
+          if (m.type === "route" && socketNo === window.__gwSocketsCreated) window.__routesOnSocket += 1;
           if (m.type === "link_status" && m.data.source === "VEHICLE" && m.data.state === "LOST") window.__lostLastRx = m.data.last_rx_ts;
         });
       }
     };
+    // 경로 pane의 실제 class 변화(prop data-route-stale이 아니라 Leaflet pane DOM): 바뀔 때마다 그때의 소켓과 route 수를 남긴다
+    window.__routePaneLog = [];
+    new MutationObserver((records) => {
+      for (const r of records) {
+        if (!r.target.classList?.contains("leaflet-route-pane")) continue;
+        const stale = r.target.classList.contains("stale");
+        if (window.__routePaneLog.at(-1)?.stale === stale) continue;
+        window.__routePaneLog.push({ stale, socket: window.__gwSocketsCreated, routes: window.__routesOnSocket });
+      }
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ["class"] });
     const recordLostAlert = () => {
       if (window.__lostAlertAt !== null) return;
       if (document.querySelector('[data-testid="alert"][data-kind="VEHICLE_LOST"][data-state="ACTIVE"]')) window.__lostAlertAt = real();
@@ -396,6 +447,59 @@ async function scenario(browser) {
   await expectAttr(page, "connection-banner", "data-level", "ok", 8000);
   await expectAttr(page, "status-panel", "data-stale", "false");
   await expectAlert(page, "GW_DISCONNECTED", "CLEARED");
+  await checkPage(page);
+
+  step("6. SIM 다시 기동 → WAYPOINT 3개: 지도 경로점 번호 1·2·3, 현재 목표는 1번 하나, 30m 앞 첫 점에 도착하면 남은 두 점이 1·2로 다시 매겨짐");
+  sim = startSim(ports);
+  await expectText(page, "link-state-VEHICLE", "CONNECTED", 5000);
+  await expectAttr(page, "cmd-panel", "data-blocked", "false");
+  await expectWaypoints(page, 0); // STANDBY 기동: 빈 경로 (REQ-SAFE-003)
+  // 시작 위치(36.1234567, 127.7654321)에서 동쪽 약 30m(4.5m/s로 약 7초), 그 뒤 두 점은 수백 m 밖
+  for (const [lat, lon] of [["36.1234567", "127.7657900"], ["36.1240000", "127.7685000"], ["36.1230000", "127.7710000"]]) {
+    await page.getByTestId("wp-lat").fill(lat);
+    await page.getByTestId("wp-lon").fill(lon);
+    await page.getByTestId("cmd-WAYPOINT").click();
+    await page.getByTestId("cmd-send").click();
+    await expectRow("ACCEPTED");
+  }
+  const before = await expectWaypoints(page, 3);
+  await expectRoutePaneStale(page, false);
+  const after = await expectWaypoints(page, 2, 12000); // 첫 점 도착 → SIM이 남은 경로를 바로 보고 (ICD 6.6)
+  // 다시 매긴 번호가 남은 점을 가리킨다: 새 1번은 이전 2번 자리, 새 2번은 이전 3번 자리 (같은 확대 수준의 레이어 좌표)
+  if (after[0].pos !== before[1].pos || after[1].pos !== before[2].pos) {
+    throw new Error(`도착 뒤 번호가 남은 점과 맞지 않음: 이전 ${JSON.stringify(before)}, 이후 ${JSON.stringify(after)}`);
+  }
+  await checkPage(page);
+
+  step("6b. 차량 LOST(SIM 일시 정지): 경로 pane에 실제로 stale 클래스, SIM이 다시 돌면 같은 경로로 떨어짐");
+  // Failsafe(HEARTBEAT 3.0초)보다 짧게 멈춘다: 경로가 지워지지 않아 같은 두 점이 다시 진하게 보여야 한다
+  process.kill(sim.pid, "SIGSTOP");
+  try {
+    await expectText(page, "link-state-VEHICLE", "LOST", 3000);
+    await expectRoutePaneStale(page, true, 1000);
+  } finally {
+    process.kill(sim.pid, "SIGCONT");
+  }
+  await expectText(page, "link-state-VEHICLE", "CONNECTED", 3000);
+  await expectRoutePaneStale(page, false);
+  await expectWaypoints(page, 2);
+  await checkPage(page);
+
+  step("6c. GW 연결 끊김: 경로 pane stale, 재접속 뒤 이 연결에서 route를 받고 나서야 떨어짐");
+  await page.evaluate(() => (window.__routePaneLog = []));
+  await stop(gw.proc);
+  await expectAttr(page, "connection-banner", "data-level", "bad", 3000);
+  await expectRoutePaneStale(page, true, 1000);
+  gw = await startGateway(ports, gw.wsPort); // SIM의 Failsafe(3.0초) 전에 다시 띄운다
+  await expectAttr(page, "connection-banner", "data-level", "ok", 8000);
+  await expectRoutePaneStale(page, false, 5000);
+  const paneLog = await page.evaluate(() => window.__routePaneLog);
+  const socketNow = await page.evaluate(() => window.__gwSocketsCreated);
+  const cleared = paneLog.filter((e) => !e.stale);
+  if (paneLog[0]?.stale !== true || cleared.length !== 1 || cleared[0].socket !== socketNow || cleared[0].routes < 1) {
+    throw new Error(`6c: 흐림이 이 연결의 route 전에 풀림 (소켓 ${socketNow}): ${JSON.stringify(paneLog)}`);
+  }
+  await expectWaypoints(page, 2);
   await checkPage(page);
 }
 
