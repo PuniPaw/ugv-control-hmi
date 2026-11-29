@@ -4,7 +4,7 @@
 |---|---|
 | 문서번호 | UGVC-STP-001 |
 | 시스템 | AI 표적 탐지 기반 UGV 원격 관제 시스템 (가칭 UGVC) |
-| 버전 | v0.37 (초안) |
+| 버전 | v0.38 (초안) |
 | 작성일 | 2026-11-10 |
 | 관련 문서 | UGVC-SRS-001 v0.13, UGVC-ICD-001 v0.16, UGVC-SDD-001 v0.9.2, ADR-002 |
 
@@ -49,6 +49,7 @@
 | v0.35 | 2026-11-27 | PR #63 1차 리뷰 반영(SDD v0.9.1): TC-CMD-007-16(두절 3.0s 시각과 1Hz ROUTE가 겹쳐도 낡은 경로를 보내지 않음, 10Hz·0.4Hz) 추가. TC와 시험 1:1로 TC-CMD-007-03을 -03(C++)·-13(Python 벡터)·-14(Python 길이)로, -09를 -09·-15(멈춘 뒤)로 나눔. TC-CMD-007-10 기대값 숫자(0·1·2·3·4s), TC-CMD-007-11 시간 기준(빈 경로 1.5s, 즉시성은 GW 시각 차 300ms). TC-SAFE-001-06은 시작 직후 WAYPOINT로 주행시켜 정지 전후를 구분(STANDBY 기동 뒤 "위치 고정"이 아무것도 검증하지 않던 것). 4장 시연 점검은 각 단계 끝에 HMI 폐기 0 |
 | v0.36 | 2026-11-27 | PR #63 2차 리뷰 반영(SDD v0.9.2): TC-CMD-007-17(Failsafe 기한이 예정 시각과 겹치지 않아도 빈 ROUTE는 기한 뒤 0.1s 안, 수신 시간 초과 뒤 낡은 시각으로 판정하던 것) 추가 |
 | v0.37 | 2026-11-29 | 경로점 시연 점검(이슈 #64): TC-HMI-001-13(D) 추가. 실제 SIM ROUTE로 경로점 번호 1..n·현재 목표 하나, 첫 점 도착 뒤 번호를 다시 매김, 차량 LOST·GW 끊김에서 Leaflet 경로 pane의 실제 class `stale`(prop `data-route-stale`이 아님), GW 재접속 뒤에는 이 연결에서 route를 받은 뒤에만 흐림 해제. 3.10 후속 범위 문구를 지우고 4장 시연 점검을 11단계로 |
+| v0.38 | 2026-11-29 | PR #71 1차 리뷰 반영: TC-HMI-001-13의 경로점 0개는 새 SIM의 route를 받은 뒤 확인(이전 SIM의 빈 경로가 이전 값으로 남아 있어서), SIM 정지·GW 두절은 잰 시간이 Failsafe 3.0s 미만이어야 하고 넘으면 판정 불가로 실패, 회복 뒤 두 점은 첫 점 도착 뒤와 같은 레이어 좌표 |
 
 ---
 
@@ -283,7 +284,7 @@ REQ-HMI-001의 "경로점" 표시는 단위 시험(TC-HMI-001-11·12)과, 실제
 | TC-HMI-001-10 | U | 유효 위치 사이 텔레메트리 seq 간격: 9개 빠짐, 10개 빠짐, 무효 1 + 빠짐 9, u32 순환(2개·25개 빠짐), seq 역행(500 → 3), 같은 seq 재수신 | 9개는 한 구간, 10개 이상은 두 구간 (GPS 무효와 빠진 표본을 같이 셈), 순환을 올바로 셈, 역행은 두 구간, 같은 seq는 점을 다시 붙이지 않음 | `hmiState.test.ts > REQ_HMI_001 a gap of 10 or more telemetry seq numbers breaks the track, 9 does not` |
 | TC-HMI-001-11 | U | route 3개 → 맨 앞을 뺀 route 2개, 그 상태(2개)에 각각 telemetry, 차량 LOST 뒤 IF-03 연결 끊김, 빈 route를 따로 적용 | 받기 전 경로 없음(null), 받은 순서 그대로 보관([0]이 지금 향하는 점), 새 route로 통째 바뀜, 이전 상태는 그대로, 다른 메시지는 경로 배열 참조를 바꾸지 않음(지도는 참조가 바뀔 때만 다시 그림), 끊김·LOST 뒤에도 마지막 경로 유지, 빈 route는 빈 경로 | `hmiState.test.ts > REQ_HMI_001 the route replaces the remaining waypoints in visit order and survives as the previous value` |
 | TC-HMI-001-12 | U | HmiController에 가짜 소켓 텍스트로 route(ICD 7.1 형식) 2개 → 1개, 이어서 IF-03 연결 끊김(close 1006) | 접속 직후 route 전에는 경로 없음, 화면 판정 `present().route`가 방문 순서대로 두 점(흐림 아님), 도착 뒤 한 점, 끊김 뒤 같은 한 점을 흐림으로 | `hmiController.test.ts > REQ_HMI_001 the route from the GW reaches the map view in visit order and stays as the dimmed previous value after a disconnect` |
-| TC-HMI-001-13 | D | 다시 기동한 SIM(STANDBY, 빈 경로)에 WAYPOINT 3개(시작 위치 동쪽 약 30m, 그 뒤 수백 m 밖 두 점)를 보내 주행시킨다. 첫 점 도착 뒤 SIM을 SIGSTOP으로 Failsafe(3.0s)보다 짧게 멈췄다가(차량 LOST) 다시 돌리고, 이어서 GW를 멈췄다가 같은 포트로 다시 띄운다 | 경로점 마커(`[data-testid=waypoint]`)는 처음 0개, WAYPOINT 뒤 3개이고 `data-order`가 1·2·3, `data-current="true"`는 1번 하나. 첫 점 도착 뒤 2개(1·2)이고 새 1·2번의 Leaflet 레이어 좌표가 이전 2·3번과 같음. 차량 LOST와 GW 연결 끊김 동안 `.leaflet-route-pane`의 실제 class에 `stale`, 회복 뒤 같은 두 점으로 `stale` 없음. GW 재접속 뒤 `stale`이 풀린 것은 한 번이고 그때 새 소켓에서 route를 1개 이상 받았음(페이지 안 `MutationObserver` 기록). 변이 확인: `MapView.vue`의 pane 클래스 토글을 없애면 LOST 단계에서, 화면 판정에서 이 연결의 route 수신 조건을 빼면 GW 재접속 단계에서 실패 | `hmi/e2e/smoke.mjs` 6·6b·6c단계 |
+| TC-HMI-001-13 | D | 다시 기동한 SIM(STANDBY)에 WAYPOINT 3개(시작 위치 동쪽 약 30m, 그 뒤 수백 m 밖 두 점)를 보내 주행시킨다. 첫 점 도착 뒤 SIM을 SIGSTOP으로 멈췄다가(차량 LOST) 다시 돌리고, 이어서 GW를 멈췄다가 같은 포트로 다시 띄운다. 정지·두절 시간을 재며 Failsafe(3.0s) 이상이면 판정 불가로 실패 | 경로점 마커(`[data-testid=waypoint]`)는 새 SIM의 route를 받은 뒤 0개, WAYPOINT 뒤 3개이고 `data-order`가 1·2·3, `data-current="true"`는 1번 하나. 첫 점 도착 뒤 2개(1·2)이고 새 1·2번의 Leaflet 레이어 좌표가 이전 2·3번과 같음. 차량 LOST와 GW 연결 끊김 동안 `.leaflet-route-pane`의 실제 class에 `stale`, 회복 뒤 `stale` 없음, 두 점은 첫 점 도착 뒤와 같은 레이어 좌표. GW 재접속 뒤 `stale`이 풀린 것은 한 번이고 그때 새 소켓에서 route를 1개 이상 받았음(페이지 안 `MutationObserver` 기록). 변이 확인: `MapView.vue`의 pane 클래스 토글을 없애면 LOST 단계에서, 화면 판정에서 이 연결의 route 수신 조건을 빼면 GW 재접속 단계에서 실패 | `hmi/e2e/smoke.mjs` 6·6b·6c단계 |
 
 ### 3.11 REQ-HMI-002 상태 패널
 

@@ -450,9 +450,12 @@ async function scenario(browser) {
   await checkPage(page);
 
   step("6. SIM 다시 기동 → WAYPOINT 3개: 지도 경로점 번호 1·2·3, 현재 목표는 1번 하나, 30m 앞 첫 점에 도착하면 남은 두 점이 1·2로 다시 매겨짐");
+  // HMI에는 2d SIM이 보고한 빈 경로가 이전 값으로 남아 있으므로, 새 SIM의 route를 받은 뒤에 0개를 본다
+  const routesBefore = await page.evaluate(() => window.__routesOnSocket);
   sim = startSim(ports);
   await expectText(page, "link-state-VEHICLE", "CONNECTED", 5000);
   await expectAttr(page, "cmd-panel", "data-blocked", "false");
+  await page.waitForFunction((n) => window.__routesOnSocket > n, routesBefore, { timeout: 3000 }); // ROUTE 1Hz (ICD 6.6)
   await expectWaypoints(page, 0); // STANDBY 기동: 빈 경로 (REQ-SAFE-003)
   // 시작 위치(36.1234567, 127.7654321)에서 동쪽 약 30m(4.5m/s로 약 7초), 그 뒤 두 점은 수백 m 밖
   for (const [lat, lon] of [["36.1234567", "127.7657900"], ["36.1240000", "127.7685000"], ["36.1230000", "127.7710000"]]) {
@@ -473,24 +476,39 @@ async function scenario(browser) {
 
   step("6b. 차량 LOST(SIM 일시 정지): 경로 pane에 실제로 stale 클래스, SIM이 다시 돌면 같은 경로로 떨어짐");
   // Failsafe(HEARTBEAT 3.0초)보다 짧게 멈춘다: 경로가 지워지지 않아 같은 두 점이 다시 진하게 보여야 한다
+  // 대기 상한 합 2.3초 < 3.0초. 그래도 넘으면 SIM이 경로를 비웠을 수 있으므로 원인을 밝혀 실패한다
+  /** 경로점 2개가 6단계 도착 뒤와 같은 자리(레이어 좌표)인지 본다 */
+  const expectSameRoute = async (what) => {
+    const now = await expectWaypoints(page, 2);
+    if (now.some((w, i) => w.pos !== after[i].pos)) throw new Error(`${what}: 회복 뒤 경로점 자리가 바뀜: 도착 뒤 ${JSON.stringify(after)}, 지금 ${JSON.stringify(now)}`);
+  };
+  const FAILSAFE_MS = 3000;
+  const pausedAt = Date.now();
   process.kill(sim.pid, "SIGSTOP");
   try {
-    await expectText(page, "link-state-VEHICLE", "LOST", 3000);
-    await expectRoutePaneStale(page, true, 1000);
+    await expectText(page, "link-state-VEHICLE", "LOST", 1800);
+    await expectRoutePaneStale(page, true, 500);
   } finally {
     process.kill(sim.pid, "SIGCONT");
   }
+  const pausedMs = Date.now() - pausedAt;
+  if (pausedMs >= FAILSAFE_MS) throw new Error(`6b: SIM 정지 ${pausedMs}ms가 Failsafe ${FAILSAFE_MS}ms 이상 (경로가 비었을 수 있어 판정 불가)`);
+  step(`   SIM 정지 ${pausedMs}ms (Failsafe ${FAILSAFE_MS}ms 미만)`);
   await expectText(page, "link-state-VEHICLE", "CONNECTED", 3000);
   await expectRoutePaneStale(page, false);
-  await expectWaypoints(page, 2);
+  await expectSameRoute("6b");
   await checkPage(page);
 
   step("6c. GW 연결 끊김: 경로 pane stale, 재접속 뒤 이 연결에서 route를 받고 나서야 떨어짐");
   await page.evaluate(() => (window.__routePaneLog = []));
+  const gwDownAt = Date.now();
   await stop(gw.proc);
-  await expectAttr(page, "connection-banner", "data-level", "bad", 3000);
-  await expectRoutePaneStale(page, true, 1000);
-  gw = await startGateway(ports, gw.wsPort); // SIM의 Failsafe(3.0초) 전에 다시 띄운다
+  await expectAttr(page, "connection-banner", "data-level", "bad", 1500);
+  await expectRoutePaneStale(page, true, 500);
+  gw = await startGateway(ports, gw.wsPort); // SIM의 Failsafe(3.0초) 전에 다시 띄운다 (GW는 기동하면 바로 HEARTBEAT)
+  const gwDownMs = Date.now() - gwDownAt;
+  if (gwDownMs >= FAILSAFE_MS) throw new Error(`6c: GW 두절 ${gwDownMs}ms가 Failsafe ${FAILSAFE_MS}ms 이상 (경로가 비었을 수 있어 판정 불가)`);
+  step(`   GW 두절 ${gwDownMs}ms (Failsafe ${FAILSAFE_MS}ms 미만)`);
   await expectAttr(page, "connection-banner", "data-level", "ok", 8000);
   await expectRoutePaneStale(page, false, 5000);
   const paneLog = await page.evaluate(() => window.__routePaneLog);
@@ -499,7 +517,7 @@ async function scenario(browser) {
   if (paneLog[0]?.stale !== true || cleared.length !== 1 || cleared[0].socket !== socketNow || cleared[0].routes < 1) {
     throw new Error(`6c: 흐림이 이 연결의 route 전에 풀림 (소켓 ${socketNow}): ${JSON.stringify(paneLog)}`);
   }
-  await expectWaypoints(page, 2);
+  await expectSameRoute("6c");
   await checkPage(page);
 }
 
