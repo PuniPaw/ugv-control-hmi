@@ -1,4 +1,4 @@
-// HMI 시연 점검 (STP 수준 D: TC-HMI-001-03·13, TC-HMI-002-03, TC-HMI-003-08, TC-HMI-004-07, TC-HMI-006-01, TC-HMI-006-11, TC-CMD-001-08·09, TC-CMD-004-02)
+// HMI 시연 점검 (STP 수준 D: TC-HMI-001-03·13, TC-HMI-002-03, TC-HMI-003-08, TC-HMI-004-07·11, TC-HMI-006-01, TC-HMI-006-11, TC-HMI-008-13, TC-CMD-001-08·09, TC-CMD-004-02)
 // 실제 GW + SIM + HMI(vite dev)를 띄우고 브라우저(Playwright chromium)로 화면을 확인한다.
 //
 //   node e2e/smoke.mjs [--screenshot <png>] [--clock-skew <ms>]

@@ -1,7 +1,7 @@
 // WebSocket 재접속 상태 기계 (IF-03·IF-04 공용) (가짜 소켓·가짜 타이머). describe 없음: it 제목이 STP의 시험 이름이다.
 import { expect, it } from "vitest";
 import {
-  CONNECT_TIMEOUT_MS, WsConnection, IDLE_TIMEOUT_MS, defaultGwUrl, type ConnEvent,
+  CONNECT_TIMEOUT_MS, WsConnection, IDLE_TIMEOUT_MS, defaultGwUrl, defaultVideoUrl, type ConnEvent,
 } from "../src/net/wsConnection";
 import { FakeSocket } from "./fakeSocket";
 
@@ -187,6 +187,13 @@ it("REQ_HMI_006 default URL follows the page host, override wins", () => {
   expect(defaultGwUrl("10.0.0.5")).toBe("ws://10.0.0.5:8080/ws");
   expect(defaultGwUrl("", undefined)).toBe("ws://127.0.0.1:8080/ws");
   expect(defaultGwUrl("x", "ws://gw:9000/ws")).toBe("ws://gw:9000/ws");
+});
+
+it("REQ_HMI_008 default video URL is the page host on port 8081 path /video, override wins", () => {
+  // ICD 8.1: ws://<DET>:8081/video
+  expect(defaultVideoUrl("10.0.0.5")).toBe("ws://10.0.0.5:8081/video");
+  expect(defaultVideoUrl("")).toBe("ws://127.0.0.1:8081/video");
+  expect(defaultVideoUrl("x", "ws://det:9001/video")).toBe("ws://det:9001/video");
 });
 
 it("REQ_CMD_001 send() writes only to an open socket and never queues or resends", () => {
