@@ -4,9 +4,9 @@
 |---|---|
 | 문서번호 | UGVC-STP-001 |
 | 시스템 | AI 표적 탐지 기반 UGV 원격 관제 시스템 (가칭 UGVC) |
-| 버전 | v0.41 (초안) |
+| 버전 | v0.44 (초안) |
 | 작성일 | 2026-11-10 |
-| 관련 문서 | UGVC-SRS-001 v0.17, UGVC-ICD-001 v0.20, UGVC-SDD-001 v0.10.2, ADR-002, ADR-004 |
+| 관련 문서 | UGVC-SRS-001 v0.17, UGVC-ICD-001 v0.22, UGVC-SDD-001 v0.10.5, ADR-001, ADR-002, ADR-004 |
 
 ## 개정 이력
 
@@ -50,9 +50,12 @@
 | v0.36 | 2026-11-27 | PR #63 2차 리뷰 반영(SDD v0.9.2): TC-CMD-007-17(Failsafe 기한이 예정 시각과 겹치지 않아도 빈 ROUTE는 기한 뒤 0.1s 안, 수신 시간 초과 뒤 낡은 시각으로 판정하던 것) 추가 |
 | v0.37 | 2026-11-29 | 경로점 시연 점검(이슈 #64): TC-HMI-001-13(D) 추가. 실제 SIM ROUTE로 경로점 번호 1..n·현재 목표 하나, 첫 점 도착 뒤 번호를 다시 매김, 차량 LOST·GW 끊김에서 Leaflet 경로 pane의 실제 class `stale`(prop `data-route-stale`이 아님), GW 재접속 뒤에는 이 연결에서 route를 받은 뒤에만 흐림 해제. 3.10 후속 범위 문구를 지우고 4장 시연 점검을 11단계로 |
 | v0.38 | 2026-11-29 | PR #71 1차 리뷰 반영: TC-HMI-001-13의 경로점 0개는 새 SIM의 route를 받은 뒤 확인(이전 SIM의 빈 경로가 이전 값으로 남아 있어서), SIM 정지·GW 두절은 잰 시간이 Failsafe 3.0s 미만이어야 하고 넘으면 판정 불가로 실패, 회복 뒤 두 점은 첫 점 도착 뒤와 같은 레이어 좌표 |
-| v0.39 | 2026-12-02 | DET 구현(SDD v0.10 10장): TC-AI-004(DET 송신 규칙, 스텁 패턴, JPEG 크기, 10Hz 일정, DET → GW 통합)·TC-AI-005(IF-04 형식, HMI별 최신 1프레임, ping 판정, 404·503, 접속 뒤 프레임만, 느린 HMI 격리) 추가. 3.9 체크리스트 DETECTION 행에 Python codec 시험. 1.2 범위에 AI(REQ-AI-004·005). `check_stp_tests.py`의 pytest 수집 경로에 `detector` |
-| v0.40 | 2026-12-02 | PR #74 1차 리뷰 반영(SDD v0.10.1): TC-AI-005-10(느리게 읽는 HMI 20·30 KB/s: 끊기지 않음, 버림, 받은 프레임 늦음 1.0s 이하)·TC-AI-005-11(핸드셰이크 중 연결이 있어도 stop 1.0s 안)·TC-AI-004-17(넘치는 탐지기 값) 추가. TC-AI-005-08은 HMI 수신 버퍼 4 KiB로 결정적(버림 ≥ 20), 키운 프레임 제거, 수준을 U로(2.1의 I는 GW 실행 파일). TC-AI-005-05는 거절 사유 기록도 확인. TC-AI-004-15 기대값은 스텁 표에서 옮긴 리터럴. 2.2에 `VideoServer` 실제 소켓 예외. TC-AI-004-16을 -15 뒤로 |
-| v0.41 | 2026-12-02 | PR #74 2차 리뷰 반영(SDD v0.10.2): TC-AI-005-06은 거절 기록(`rejected 503` 2줄)도 확인, TC-AI-005-11의 기록 사유는 `server shutdown`. TC-AI-005-10의 HMI 수신 버퍼 4 KiB가 빼 둔 경우(HMI가 늦게 비움)는 SDD 10.5 한계와 이슈 #79 |
+| v0.39 | 2026-12-02 | HMI 영상 연결(SDD v0.10 8.8): 3.28 TC-AI-001(짝 열쇠 둘 다, 박스 비율), 3.29 TC-AI-002(0.5s 보류·결과 먼저·앞 프레임 버림·기한 지난 것 중 가장 뒤·상한 32·8·2·새 연결 순서, 50ms 판정 0.5~0.55s), 3.30 TC-HMI-008(규칙 1~4·capture_ts·영상 수신 없음·연결 끊김·재접속·이미지 해제, 시연 점검 1단계 영상 연결 끊김), 3.31 TC-PERF-002(최근접 순위 p50·p95, 10초 창 경계, 결과 없이 표시한 수) 추가. 3.23에 TC-HMI-004-08~11(탐지 노드 링크 LOST·DEGRADED, 신규 표적 1.0s, 컨트롤러 경로, 시연 점검 1단계 탐지 노드 LOST) 추가하고 범위 문단 삭제. TC-HMI-007-04는 연결이 메시지를 그대로 넘기게 되어(`WsConnection`) 컨트롤러 시험으로 옮김. `gwConnection.test.ts`를 `wsConnection.test.ts`로 이름을 바꿈(옮긴 TC-HMI-007-04 말고는 시험 이름 그대로). 1.2 범위 표 |
+| v0.40 | 2026-12-02 | PR #75 1차 리뷰 반영(ICD v0.21, SDD v0.10.1): TC-AI-002-05를 결과 32·보류 8로 줄이고 디코드 중 상한은 TC-AI-002-09(디코드 중 2개면 대기 가장 최근 1개, 끝나면 시작, 대기에서 버린 것은 세지 않음, 닫힘)로. TC-AI-002-10(기한·영상 수신 없음은 단조 시계, 지연 값은 벽시계), TC-AI-002-11(디코드 D = 50·150·201·250·1000ms 회귀: 진행 중 2개 이하, 영상 수신 중 유지, 표시 수, 역행 없음), TC-AI-002-12(컨트롤러에서 벽시계 −1시간에도 기한 0.5s) 추가. TC-HMI-008-09는 타이머를 건 연결로 고르고, TC-HMI-008-11에 화면 프레임 교체와 `stop` 해제를 더함 |
+| v0.41 | 2026-12-02 | PR #75 2차 리뷰 반영(ICD v0.22, SDD v0.10.2): TC-AI-001-03(같은 이미지로 새 화면 판정이 와도 다시 그리지 않음, 실제 Vue watch), TC-AI-002-13(닫힌 연결의 진행 중 디코드도 상한 2개에 셈, 끝나면 대기 시작, 폐기로 세지 않음), TC-HMI-008-14(동기로 throw하는 디코드는 실패로 세고 자리를 돌려받음) 추가. TC-AI-002-11 기대 식의 근거를 평균 표시 간격으로 바로잡음 |
+| v0.42 | 2026-12-02 | DET 구현(SDD v0.10.3 10장): TC-AI-004(DET 송신 규칙, 스텁 패턴, JPEG 크기, 10Hz 일정, DET → GW 통합)·TC-AI-005(IF-04 형식, HMI별 최신 1프레임, ping 판정, 404·503, 접속 뒤 프레임만, 느린 HMI 격리) 추가. 3.9 체크리스트 DETECTION 행에 Python codec 시험. 1.2 범위에 AI(REQ-AI-004·005). `check_stp_tests.py`의 pytest 수집 경로에 `detector` |
+| v0.43 | 2026-12-02 | PR #74 1차 리뷰 반영(SDD v0.10.4): TC-AI-005-10(느리게 읽는 HMI 20·30 KB/s: 끊기지 않음, 버림, 받은 프레임 늦음 1.0s 이하)·TC-AI-005-11(핸드셰이크 중 연결이 있어도 stop 1.0s 안)·TC-AI-004-17(넘치는 탐지기 값) 추가. TC-AI-005-08은 HMI 수신 버퍼 4 KiB로 결정적(버림 ≥ 20), 키운 프레임 제거, 수준을 U로(2.1의 I는 GW 실행 파일). TC-AI-005-05는 거절 사유 기록도 확인. TC-AI-004-15 기대값은 스텁 표에서 옮긴 리터럴. 2.2에 `VideoServer` 실제 소켓 예외. TC-AI-004-16을 -15 뒤로 |
+| v0.44 | 2026-12-02 | PR #74 2차 리뷰 반영(SDD v0.10.5): TC-AI-005-06은 거절 기록(`rejected 503` 2줄)도 확인, TC-AI-005-11의 기록 사유는 `server shutdown`. TC-AI-005-10의 HMI 수신 버퍼 4 KiB가 빼 둔 경우(HMI가 늦게 비움)는 SDD 10.5 한계와 이슈 #79 |
 
 ---
 
@@ -71,8 +74,8 @@ SRS의 각 요구사항을 어떤 시험으로, 어떤 기준으로 검증하는
 | SAFE (REQ-SAFE-001·002) | v0.19 | |
 | HMI (REQ-HMI-001·002 뼈대, 006, 007) | v0.5~0.6 | 경로점(REQ-HMI-001), 지연 시간(REQ-HMI-002)은 해당 기능 구현 시 |
 | LOG (REQ-LOG-001·003) | v0.28 | REQ-LOG-002 사후 재생 (고도화) |
-| AI (REQ-AI-004·005, DET) | v0.39 | REQ-AI-001·002 (HMI) |
-| HMI-003~005, PERF | | 해당 기능 구현 시 |
+| HMI-003·004, HMI-008, AI-001·002, PERF-002 | v0.27, v0.39 | HMI-005 오프라인 지도(고도화), AI-003 임계값(고도화) |
+| AI-004·005 (DET) | v0.42 | |
 
 ### 1.3 용어
 용어는 루트 `GLOSSARY.md`를 따른다. 특히 **스트림**(송신원 + msg_type), **유효 패킷**, **유실**, **역순 도착**, **유실률**의 정의에 주의한다.
@@ -309,23 +312,23 @@ REQ-HMI-001의 "경로점" 표시는 단위 시험(TC-HMI-001-11·12)과, 실제
 | TC ID | 수준 | 내용 | 기대 결과 | 테스트 |
 |---|---|---|---|---|
 | TC-HMI-006-01 | D | 실제 GW·HMI 연결 중 GW 종료, 같은 포트로 GW 재시작. 시계 차 0, +3s, −5s로 각각 실행 | 3s 안에 배너 bad("GW 연결 끊김 · N초 후 재접속" 또는 "GW 연결 끊김 · 재접속 중")와 패널 흐림, 재시작 후 8s 안에 배너 ok(새 stats로 FRESH), 패널 흐림 해제. 시계 차가 있어도 1단계부터 ok | `hmi/e2e/smoke.mjs` 4·5단계 (`--clock-skew 3000`, `--clock-skew -5000`) |
-| TC-HMI-006-02 | U | 가짜 소켓이 계속 접속 실패(close 1006) | 재접속 대기 1s, 2s, 4s, 5s, 5s | `gwConnection.test.ts > REQ_HMI_006 retries with 1s, 2s, 4s, 5s, 5s while the GW is unreachable` |
-| TC-HMI-006-03 | U | 실패 2회 후 접속 성공, 다시 끊김 | 다음 대기가 1s로 돌아감 | `gwConnection.test.ts > REQ_HMI_006 resets the delay to 1s after a successful connection` |
-| TC-HMI-006-04 | U | 열린 직후부터 4s 무수신, 메시지를 받을 때마다 다시 잼. 접속 시도가 5s 안에 열리지 않음 | 소켓을 닫고 재시도(사유 idle timeout / connect timeout), 버린 소켓의 이벤트는 전달 안 됨 | `gwConnection.test.ts > REQ_HMI_006 an open connection that receives nothing for 4s is closed and retried`, `gwConnection.test.ts > REQ_HMI_006 a connect attempt that does not open within 5s is closed and retried` |
-| TC-HMI-006-05 | U | 소켓 생성이 예외(잘못된 주소)를 던짐 | 같은 재시도 경로, 간격은 계속 늘어남 | `gwConnection.test.ts > REQ_HMI_006 a socket constructor that throws goes through the same retry path` |
-| TC-HMI-006-06 | U | stop() 뒤, start() 두 번 | 소켓 닫힘, 이후 메시지·close 전달 없음, 재시도 없음 / 살아 있는 소켓은 하나 | `gwConnection.test.ts > REQ_HMI_006 stop() closes the socket, stops all events and schedules no retry`, `gwConnection.test.ts > REQ_HMI_006 calling start() twice keeps a single live socket` |
+| TC-HMI-006-02 | U | 가짜 소켓이 계속 접속 실패(close 1006) | 재접속 대기 1s, 2s, 4s, 5s, 5s | `wsConnection.test.ts > REQ_HMI_006 retries with 1s, 2s, 4s, 5s, 5s while the GW is unreachable` |
+| TC-HMI-006-03 | U | 실패 2회 후 접속 성공, 다시 끊김 | 다음 대기가 1s로 돌아감 | `wsConnection.test.ts > REQ_HMI_006 resets the delay to 1s after a successful connection` |
+| TC-HMI-006-04 | U | 열린 직후부터 4s 무수신, 메시지를 받을 때마다 다시 잼. 접속 시도가 5s 안에 열리지 않음 | 소켓을 닫고 재시도(사유 idle timeout / connect timeout), 버린 소켓의 이벤트는 전달 안 됨 | `wsConnection.test.ts > REQ_HMI_006 an open connection that receives nothing for 4s is closed and retried`, `wsConnection.test.ts > REQ_HMI_006 a connect attempt that does not open within 5s is closed and retried` |
+| TC-HMI-006-05 | U | 소켓 생성이 예외(잘못된 주소)를 던짐 | 같은 재시도 경로, 간격은 계속 늘어남 | `wsConnection.test.ts > REQ_HMI_006 a socket constructor that throws goes through the same retry path` |
+| TC-HMI-006-06 | U | stop() 뒤, start() 두 번 | 소켓 닫힘, 이후 메시지·close 전달 없음, 재시도 없음 / 살아 있는 소켓은 하나 | `wsConnection.test.ts > REQ_HMI_006 stop() closes the socket, stops all events and schedules no retry`, `wsConnection.test.ts > REQ_HMI_006 calling start() twice keeps a single live socket` |
 | TC-HMI-006-07 | U | 신선도: 연결의 첫 stats 전(재접속 직후 포함), 마지막 stats 후 2000ms·2001ms, 기준선보다 2000ms·2001ms 늦게 도착 | WAITING, FRESH, STALE, FRESH, STALE | `hmiState.test.ts > REQ_HMI_006 WAITING before the first stats of a connection, for at most 2s`, `hmiState.test.ts > REQ_HMI_006 FRESH within 2s of the last stats, STALE after`, `hmiState.test.ts > REQ_HMI_006 STALE when stats arrive more than 2s later than the connection baseline` |
 | TC-HMI-006-08 | U | GW·HMI 시계 차 −5s, +3s, +1h | 제때 온 stats는 FRESH, 2.5s 늦은 stats는 STALE (시계 차 무관) | `hmiState.test.ts > REQ_HMI_006 freshness ignores a constant clock difference between GW and HMI` |
 | TC-HMI-006-09 | U | 배너와 흐림 정책 | 첫 접속 "GW 접속 중"(warn), 재접속 대기는 남은 초, 대기·지연·정상 구분. GW 끊김·지연이면 전체, 차량 링크가 CONNECTED가 아니면 차량 값만 흐림 | `view.test.ts > REQ_HMI_006 banner distinguishes first connect, disconnect with countdown, waiting, stale and ok`, `view.test.ts > REQ_HMI_006 dims everything when GW is down or stale, and vehicle values when the vehicle link is not CONNECTED` |
-| TC-HMI-006-10 | U | 기본 주소 | 페이지 호스트를 따르고 VITE_GW_URL이 우선 | `gwConnection.test.ts > REQ_HMI_006 default URL follows the page host, override wins` |
+| TC-HMI-006-10 | U | 기본 주소 | 페이지 호스트를 따르고 VITE_GW_URL이 우선 | `wsConnection.test.ts > REQ_HMI_006 default URL follows the page host, override wins` |
 | TC-HMI-006-11 | D | FRESH인 실제 연결에서 HMI 시계를 +3s 계단 변화. 페이지 안 `MutationObserver`가 배너 문구 변화를 모두 기록 | 15s 안에 GW WebSocket 생성이 정확히 1회 늘고 배너 ok. 기록에 "GW 데이터 지연 · 기준선 재설정 중"이 있고 "GW 연결 끊김"으로 시작하는 문구는 없음 | `hmi/e2e/smoke.mjs` 2b단계 |
 | TC-HMI-006-12 | U | 연결 중 HMI 시계 +3s 계단 변화 후 1Hz stats, 재접속, 한 번 늦었다가 제때 온 stats | 늦음이 5s 이어지면 재설정 요청(그 전에는 아님), 재접속 뒤 FRESH, 제때 오면 늦음 해제 | `hmiState.test.ts > REQ_HMI_006 data that keeps arriving late asks for a resync, on-time data does not` |
 | TC-HMI-006-13 | U | `ts`가 2^53−1인 메시지 하나로 기준선이 망가진 연결 | STALE이 되고 5s 뒤 재설정 요청 (재설정 뒤 회복 경로는 TC-HMI-006-16이 확인) | `hmiState.test.ts > REQ_HMI_006 one message with an absurd ts recovers through resync` |
 | TC-HMI-006-14 | U | 연결 후 telemetry만 오고 stats가 오지 않음 | 2000ms까지 WAITING, 2001ms에 STALE (TC-HMI-006-07과 같은 시험) | `hmiState.test.ts > REQ_HMI_006 WAITING before the first stats of a connection, for at most 2s` |
-| TC-HMI-006-15 | U | resync() 호출, 그 접속의 실패, 정지 뒤 호출. 배너 | 소켓을 닫고 기다리지 않고 새 소켓(CONNECTING cause resync), WAITING_RETRY 없음, 버린 소켓 이벤트 미전달, 그 접속이 실패하면 1s 재시도, 정지 뒤에는 아무것도 안 함. 재설정 중 배너는 warn "GW 데이터 지연 · 기준선 재설정 중" | `gwConnection.test.ts > REQ_HMI_006 resync() reconnects at once without counting a failure`, `view.test.ts > REQ_HMI_006 banner distinguishes first connect, disconnect with countdown, waiting, stale and ok` |
+| TC-HMI-006-15 | U | resync() 호출, 그 접속의 실패, 정지 뒤 호출. 배너 | 소켓을 닫고 기다리지 않고 새 소켓(CONNECTING cause resync), WAITING_RETRY 없음, 버린 소켓 이벤트 미전달, 그 접속이 실패하면 1s 재시도, 정지 뒤에는 아무것도 안 함. 재설정 중 배너는 warn "GW 데이터 지연 · 기준선 재설정 중" | `wsConnection.test.ts > REQ_HMI_006 resync() reconnects at once without counting a failure`, `view.test.ts > REQ_HMI_006 banner distinguishes first connect, disconnect with countdown, waiting, stale and ok` |
 | TC-HMI-006-16 | U | 가짜 소켓·타이머·벽시계·단조 시계(ms 단위)로 HmiController 구동(10Hz telemetry, 1Hz stats, 250ms tick, 화면은 `onChange`로 받은 View): FRESH 연결에서 HMI 시계 +3s 계단 변화. 위상 두 가지를 조합: 계단에서 다음 stats까지(4가지), stats 도착에서 tick까지(1·125·249·250ms). 빠른 재설정 접속. 정상 연결 60s | 첫 늦은 stats부터 5000ms 이상 5250ms 미만(판정 주기 하나 안), 계단부터 5000~6250ms에 재접속 1회(CONNECTING resync). 경계는 코드 상수가 아니라 ICD 값. 배너 기록에 "기준선 재설정 중"이 있고 "GW 연결 끊김"이 없음. 새 연결 첫 stats로 FRESH, 궤적은 한 구간 그대로. 정상 연결에서는 재접속 0회 | `hmiController.test.ts > REQ_HMI_006 a clock step is recovered by resync 5 to 5.25s after the first late stats and at most 6.25s after the step`, `hmiController.test.ts > REQ_HMI_006 after a quick resync the new baseline is FRESH and the track stays one segment`, `hmiController.test.ts > REQ_HMI_006 on-time data never triggers a resync` |
 | TC-HMI-006-17 | U | HMI 시계가 GW보다 약 5s 늦은 연결에서 GW 시각 변환, 연결 없음 | GW 시각 + 기준선, 연결이 없으면 null | `hmiState.test.ts > REQ_HMI_006 GW time converts to HMI time through the connection baseline` |
-| TC-HMI-006-18 | U | 첫 접속, 실패 뒤 재접속, 기준선 재설정 | CONNECTING의 cause가 first, retry(failures 1), resync | `gwConnection.test.ts > REQ_HMI_006 connect attempts say why: first, retry with the failure count, resync` |
+| TC-HMI-006-18 | U | 첫 접속, 실패 뒤 재접속, 기준선 재설정 | CONNECTING의 cause가 first, retry(failures 1), resync | `wsConnection.test.ts > REQ_HMI_006 connect attempts say why: first, retry with the failure count, resync` |
 | TC-HMI-006-19 | U | 재접속 대기(1s) 중 벽시계 +3s, −60s, 단조 시계 0.6s·1.0s 진행 | 벽시계 변화와 무관하게 "1초 후 재접속", 단조 시계로만 줄어 "0초 후 재접속" | `hmiController.test.ts > REQ_HMI_006 retry countdown follows the monotonic clock, not wall clock changes` |
 | TC-HMI-006-20 | U | 제때 온 stats 뒤 `ts`가 큰 telemetry 하나로 기준선이 낮아짐, 이어서 stats | telemetry 직후 화면은 STALE이지만 재설정 시계는 시작하지 않음, 다음(늦은) stats 수신 시각부터 5000ms에 재설정 요청(4999ms에는 아님) | `hmiState.test.ts > REQ_HMI_006 the resync clock starts at the first late stats, not at a message that lowered the baseline` |
 | TC-HMI-006-21 | U | route를 받은 상태에서 차량 링크 CONNECTED·DEGRADED·LOST·받은 적 없음, 마지막 stats 뒤 2001ms(STALE), GW 재접속 대기 | 차량 CONNECTED이고 FRESH·연결 중일 때만 흐림 아님, 나머지는 모두 흐림(차량 마커와 같은 범위, ICD 7.1 route). route를 받기 전에는 경로 없음 | `view.test.ts > REQ_HMI_006 the last route is dimmed when the vehicle link is not CONNECTED or GW data is not fresh` |
@@ -338,7 +341,7 @@ REQ-HMI-001의 "경로점" 표시는 단위 시험(TC-HMI-001-11·12)과, 실제
 | TC-HMI-007-01 | U | `hmi/tests/fixtures/gw_if03_sample.jsonl`(실제 GW 출력, `capture_gw_if03.py`로 생성) 파싱 | 4개 type 모두 받아들임 | `if03.test.ts > REQ_HMI_007 accepts every message type the real GW printed` |
 | TC-HMI-007-02 | U | 정의 밖 필드가 붙은 telemetry | ICD 필드만 남김 | `if03.test.ts > REQ_HMI_007 keeps exactly the fields the ICD defines` |
 | TC-HMI-007-03 | U | 깨진 JSON, 모르는 type, 빠진 필드, 정의 밖 열거값(mode, flags, state, source, class), ICD 6장 범위 밖 값(배터리 101·50.5, 위도 91, 방향 −1·360, 속도 30.01·1e308, seq·frame_id 2^32, img_w 0·4097, 객체 33개, w 0, x = img_w, x+w > img_w, y+h > img_h, conf 1.01, 유실률 1.5), errors 키 누락·추가·음수. `capture_ts` 1e300·2^70, `last_rx_ts`가 null인데 state CONNECTED. 경계 안 값(방향 359.99, 속도 30, seq 2^32−1, 상자가 이미지 끝에 닿음, 객체 32개, `capture_ts` 2^53+2·2^64, `last_rx_ts` null인 LOST) | 범위 밖은 모두 null, 경계 안은 받아들임 | `if03.test.ts > REQ_HMI_007 rejects malformed JSON, unknown types and missing fields`, `if03.test.ts > REQ_HMI_007 rejects values outside the ICD ranges and enums` |
-| TC-HMI-007-04 | U | 텍스트가 아닌 프레임 | 텍스트만 전달 | `gwConnection.test.ts > REQ_HMI_007 passes text frames through and ignores binary` |
+| TC-HMI-007-04 | U | IF-03 연결로 온 바이너리 메시지 | 무시하고 폐기로도 세지 않음, 상태 그대로 | `hmiController.test.ts > REQ_HMI_007 binary messages on the IF-03 connection are ignored and not counted` |
 | TC-HMI-007-05 | U | 받은 텍스트: 깨진 JSON, 다른 필드는 다 갖추고 위도만 91인 telemetry, 정상 stats. HmiController에 형식 오류 메시지 2개 | 폐기 수 2, 정상 메시지는 반영되고 폐기 수는 그대로. 화면 판정(`present().discarded`, 상태 패널 `data-testid="discarded"`가 그리는 값)도 2이고 범위 밖 위도는 반영되지 않음 | `hmiState.test.ts > REQ_HMI_007 text that is not IF-03 is discarded and counted`, `hmiController.test.ts > REQ_HMI_007 discarded IF-03 messages are counted for display in the status panel` |
 | TC-HMI-007-06 | U | cmd_result: 정의 밖 필드, 형식 오류 거절(cmd_id null·attempts 0·REJECTED_INVALID), 결과 4종, cmd_id 2^32−1, req_id 63바이트. 틀린 것: req_id 빈 값·66바이트·숫자, 정의 밖 result, cmd_id 0·2^32·1.5·문자열, attempts 0·5, cmd_id null인데 TIMEOUT 또는 attempts 1, TIMEOUT인데 attempts 1·3, result 없음 | ICD 7.1 필드만 남겨 받아들이고 틀린 것은 모두 null | `if03.test.ts > REQ_HMI_007 cmd_result is accepted only in the ICD 7.1 shape` |
 | TC-HMI-007-07 | U | route: 정의 밖 필드(메시지·경로점), 빈 `[]`, 32개, 위경도 ±90·±180 경계, seq 2^32−1. 틀린 것: 33개, 위도 90.0000001(두 번째 점만), 경도 −180.0000001, 좌표 문자열·null·빠짐, 배열 모양 경로점, waypoints null·없음, seq 2^32·−1, rx_ts 없음 | ICD 7.1 필드만 순서대로 남겨 받아들이고 틀린 것은 모두 null(하나라도 틀리면 메시지 전체) | `if03.test.ts > REQ_HMI_007 route is accepted only with at most 32 waypoints inside the ICD ranges` |
@@ -445,7 +448,7 @@ U는 vitest(가짜 소켓·타이머·시계, `HmiController`와 순수 함수 `
 | TC-CMD-001-07 | U | 경로점 입력: 공백 둘레, 경계(90, −180), `.5`·`+1.`, 소수 7자리. 틀린 것: 빈 값, `1e1`, `0x10`, NaN, Infinity, `1,5`, 90.0000001, 180.5, −91, 소수 8자리(36.00000015) | 소수 7자리 이하 십진수 도 단위로 ICD 7.2 범위 안만 WAYPOINT, 나머지는 오류 문구(8자리는 확인 화면과 GW가 싣는 1e-7 정수가 다를 수 있음) | `commands.test.ts > REQ_CMD_001 waypoint input accepts decimal degrees within ICD 7.2 ranges only` |
 | TC-CMD-001-08 | D | SIM 가동 중 정지 버튼 → 취소, 정지 → 보내기, 경로점(36.5, 127.25) → 보내기 | 취소 뒤 1.5s 동안 GW `cmd sent` 0, 보내기마다 결과 ACCEPTED "수락 (송신 1회)", GW가 보낸 req_id 순서가 화면 기록과 같음, 화면 캡처 | `hmi/e2e/smoke.mjs` 2c단계 |
 | TC-CMD-001-09 | D | SIM을 멈춰 차량 LOST를 거친 뒤 `--drop-first 100`(COMMAND를 ACK 없이 버림)으로 다시 띄우고 복귀 송신, 결과 전에 GW 중지 → 같은 포트로 재시작 → 패널의 복귀 → 보내기 | 결과 대기 행은 "결과 대기 중 · N초", 끊기면 "결과 미확인", 새 GW는 2s 동안 `cmd sent` 0, 복귀 확인 단계에 같은 종류 경고(송신 0), 보내면 새 GW가 이전과 다른 req_id 하나로 송신(재전송 줄은 req_id별 하나로 셈), 6s 안에 "응답 없음 (송신 4회)" | `hmi/e2e/smoke.mjs` 2d단계 |
-| TC-CMD-001-10 | U | 시작 전·접속 중·열린 뒤·소켓 예외·끊김 뒤·재접속 뒤·정지 뒤 `send()` | 열린 소켓에만 보내고 true, 그 밖은 false. 끊긴 뒤 새 소켓에 이전 텍스트를 다시 보내지 않음(대기열 없음) | `gwConnection.test.ts > REQ_CMD_001 send() writes only to an open socket and never queues or resends` |
+| TC-CMD-001-10 | U | 시작 전·접속 중·열린 뒤·소켓 예외·끊김 뒤·재접속 뒤·정지 뒤 `send()` | 열린 소켓에만 보내고 true, 그 밖은 false. 끊긴 뒤 새 소켓에 이전 텍스트를 다시 보내지 않음(대기열 없음) | `wsConnection.test.ts > REQ_CMD_001 send() writes only to an open socket and never queues or resends` |
 | TC-CMD-001-11 | U | (a) FRESH 연결에서 결과가 첫 송신 30s 뒤에 옴(GW 늦은 판정·IF-03 지연) (b) 기준선 재설정(HMI 시계 +3s 계단 변화) 직전에 RTB 송신, 재설정 뒤 새 연결에서 10s, 이어서 결과 | (a) 결과까지 "결과 대기 중 · 30초", 시간으로 상태가 바뀌지 않음, 결과가 오면 ACCEPTED (b) 재설정되면 결과 미확인, 새 연결 뒤에 확정된 결과가 오면 ACCEPTED. 두 경우 모두 송신 한 번 | `hmiController.test.ts > REQ_CMD_001 a command keeps waiting for its result however late it comes, and a result after a resync still counts` |
 | TC-CMD-001-12 | U | 결과 미확인 RTB가 있을 때 RTB 확인 단계(경고) 중 원래 명령의 늦은 ACCEPTED, 이어서 보내기. 다른 종류(STOP) 결과는 RTB 확인 단계 중에 도착 | 경고한 명령의 결과가 오면 확인 단계가 닫혀 보내기 송신 0(이중 실행 없음), 행은 ACCEPTED. 경고와 무관한 결과는 확인 단계를 닫지 않음 | `hmiController.test.ts > REQ_CMD_001 a late result of the warned command closes the open confirmation so nothing is sent on it` |
 | TC-CMD-001-13 | U | 기준선 재설정 직전에 RTB 송신, 그 결과는 재설정이 버린 적체 안이라 오지 않음. 새 연결에서 2분(FRESH), RTB 확인, 보내기(r2), r2 ACCEPTED 뒤 RTB 확인 / 재설정 직전에 RTB 확인 단계를 열어 둠, 재설정 뒤 새 연결의 link_status 다음 보내기 | 결과 대기로 남지 않고 "결과 미확인 · 이미 실행됐을 수 있음 (자동으로 다시 보내지 않음)", 그 뒤 RTB 확인에는 경고, 더 새 RTB가 결과를 받은 뒤에는 경고 없음. 송신은 r1·r2뿐 / 확인 단계가 닫히고 송신 0 | `hmiController.test.ts > REQ_CMD_001 a result lost in the backlog dropped by a baseline resync ends as unconfirmed, and a newer result of the same kind ends the warning`, `hmiController.test.ts > REQ_CMD_001 a baseline resync closes an open confirmation so nothing is sent on it` |
@@ -475,8 +478,6 @@ U는 vitest(순수 함수 `state/alerts.ts`, `HmiController`), D는 시연 점�
 
 ### 3.23 REQ-HMI-004 경고 발생 조건과 차량 LOST 경고 2.0s (HMI)
 
-**범위:** 표 3-1 중 탐지 노드 링크 LOST·DEGRADED와 신규 표적 탐지는 DET 연결(12월 3주)에서 TC를 추가한다(SDD 8.7). RTM에서 이 부분은 미검증으로 보인다.
-
 **2.0s 측정 구간과 방법:**
 - 구간: GW가 차량의 마지막 유효 패킷을 받은 시각 → HMI 화면에 차량 LOST 경고가 ACTIVE로 들어간 시각. 시작 시각은 GW가 보낸 VEHICLE `link_status` LOST의 `last_rx_ts`(GW 시계, ICD 7.1)이고, 끝 시각은 페이지 안 `MutationObserver`가 `data-kind="VEHICLE_LOST"`·`data-state="ACTIVE"` 요소를 처음 본 시각(시계 차를 옮기지 않은 페이지 시계)이다. GW와 브라우저가 같은 PC라 두 시계가 같다.
 - 구성: GW LOST 판정(1.0s + 판정 주기 50ms 이하, TC-COM-003) + IF-03 전달 + HMI 반영. HMI 반영은 그 `link_status`로 낸 화면에 이미 경고가 있음을 U(TC-HMI-004-04)로 보인다(tick을 기다리지 않음).
@@ -492,6 +493,10 @@ U는 vitest(순수 함수 `state/alerts.ts`, `HmiController`), D는 시연 점�
 | TC-HMI-004-05 | U | FRESH 연결에서 GW 메시지가 끊김(가짜 시계, 250ms tick) | 마지막 stats 수신 후 2000ms 초과 2250ms 이하에 GW 지연 CAUTION | `hmiController.test.ts > REQ_HMI_004 the GW delay caution appears within one 250ms tick after the data turns stale` |
 | TC-HMI-004-06 | U | HmiController에서 RTB 송신 → TIMEOUT, STOP 송신 → 결과 전 끊김 | 명령 실패 CAUTION, 이어서 결과 미확인 CAUTION(문구에 명령 이름) | `hmiController.test.ts > REQ_HMI_004 a command TIMEOUT and an unconfirmed command each raise a caution` |
 | TC-HMI-004-07 | D | 실제 GW·SIM·HMI: SIM 중지(위 측정 방법), GW 중지, GW 재시작 | 마지막 유효 패킷 수신 → LOST 경고 표시 0ms 초과 2000ms 이하(값 출력), GW 중지 시 GW 끊김 WARNING과 차량 LOST WARNING ACTIVE, 재시작 뒤 GW 끊김은 해제됨 | `hmi/e2e/smoke.mjs` 3·4·5단계 |
+| TC-HMI-004-08 | U | DETECTOR link_status LOST(`last_rx_ts` null·값), DEGRADED, CONNECTED, 받은 적 없음, 차량과 함께 DEGRADED, GW 끊김 중 LOST | LOST는 CAUTION, DEGRADED는 ADVISORY(송신원마다), CONNECTED·받은 적 없음은 경고 없음, GW 끊김 중에도 마지막 값으로 CAUTION | `alerts.test.ts > REQ_HMI_004 the detector link LOST is a caution and DEGRADED an advisory, and a link never received raises nothing` |
+| TC-HMI-004-09 | U | detection: PERSON·VEHICLE을 1000ms, 객체 없음 1500ms, PERSON 1800ms에 받음. 판정 시각 2000·2001·2800·2801ms, 끊겼다 3000ms에 다시 PERSON | 2000ms에 class마다 ADVISORY 둘, 2001ms에 VEHICLE 풀림(1.0s 경계 포함), 2801ms에 PERSON 풀림, 다시 오면 새 경고(새 번호) | `alerts.test.ts > REQ_HMI_004 a new target advisory per class lasts while that class was received within the last 1.0s` |
+| TC-HMI-004-10 | U | HmiController: DETECTOR LOST → CONNECTED, 영상 연결 없이 VEHICLE detection, 250ms tick | 탐지 노드 LOST CAUTION ACTIVE → 해제됨, 신규 표적 ADVISORY가 그 메시지의 화면에, 마지막 수신 뒤 1000ms 초과 1250ms 이하에 사라짐 | `videoController.test.ts > REQ_HMI_004 detector link alerts and a new target advisory come through the controller and the target clears by tick` |
+| TC-HMI-004-11 | D | 실제 GW·HMI, DET 없음: GW 접속 | GW가 보낸 DETECTOR LOST로 탐지 노드 LOST CAUTION ACTIVE(배너 아래) | `hmi/e2e/smoke.mjs` 1단계 |
 
 ### 3.24 REQ-LOG-001 유효 패킷·이벤트 DB 저장 (GW)
 
@@ -567,7 +572,66 @@ U는 vitest(순수 함수 `state/alerts.ts`, `HmiController`), D는 시연 점�
 | TC-SAFE-003-02 | U | SIM 본체(`app.run`, 가짜 소켓·가짜 시계): 0.5s마다 HEARTBEAT, 명령 없음, TELEMETRY 100개(10s) | 전부 STANDBY·speed 0·FAILSAFE_ACTIVE 없음, 위치 하나 | `test_REQ_SAFE_003_process_starts_standby_and_stays_without_command` |
 | TC-SAFE-003-03 | I | 실제 SIM·GW·WebSocket: GW HEARTBEAT가 이어지는 3.5s 동안 명령 없음 | IF-03 telemetry 30개 이상이 모두 STANDBY·speed 0·플래그 없음, 위치 하나 | `test_REQ_SAFE_003_sim_starts_standby_and_does_not_move_without_command` |
 
-### 3.28 REQ-AI-004 프레임마다 DETECTION, 송신 규칙 (DET)
+### 3.28 REQ-AI-001 탐지 박스는 짝인 프레임 위에만, img 크기 비례 (HMI)
+
+U는 vitest(`state/video.ts` 순수 함수). 기대값은 ICD 8.3의 값을 그대로 적는다.
+
+| TC ID | 수준 | 내용 | 기대 결과 | 테스트 |
+|---|---|---|---|---|
+| TC-AI-001-01 | U | 결과 (5, 1000)·(6, 2000)이 있는데 프레임 (5, 2000) 도착, 이어서 결과 (5, 2000)(객체 2개) | 앞의 둘과 짝짓지 않고 보류, (5, 2000) 결과가 오면 박스 2개와 함께 표시 | `video.test.ts > REQ_AI_001 a result is paired only with the frame whose frame_id and capture_ts are both equal` |
+| TC-AI-001-02 | U | img 640 × 480의 박스 (64, 48, 320, 240)를 320 × 240으로 표시 / img 100 × 50, 박스 (10, 5, 50, 25) | 화면 좌표 (32, 24, 160, 120) / 비율 (0.1, 0.1, 0.5, 0.5), class·신뢰도 그대로 | `video.test.ts > REQ_AI_001 box coordinates are proportional to the displayed size against the detection img_w and img_h` |
+| TC-AI-001-03 | U | `watchShownImage`(실제 Vue `watch`): 첫 프레임 뒤 캔버스 생김, 같은 이미지의 새 화면 판정 5번, 다음 프레임 | 그리기 1회, 그대로 1회, 2회 | `watchShownImage.test.ts > REQ_AI_001 the video canvas redraws only when the shown image changes, not on every new view` |
+
+### 3.29 REQ-AI-002 결과를 최대 0.5s 기다려 표시, 늦은 결과는 그리지 않음 (HMI)
+
+U는 vitest(`state/video.ts`, `HmiController`에 IF-03·IF-04 가짜 소켓과 손으로 끝내는 가짜 디코드). 시각은 디코드 완료(받은 시각, ICD 8.2)를 입력 사건으로 준다.
+
+| TC ID | 수준 | 내용 | 기대 결과 | 테스트 |
+|---|---|---|---|---|
+| TC-AI-002-01 | U | 1000ms에 받은 프레임, 결과 없음: 1499·1500ms 판정 / 표시 뒤 그 결과 도착 / 다른 프레임은 1499ms에 결과 | 1499ms 그대로, 1500ms에 박스 없이 표시 / 늦은 결과는 그리지 않음 / 1499ms에 박스와 함께 | `video.test.ts > REQ_AI_002 a frame is held up to 0.5s for its result and then shown without boxes` |
+| TC-AI-002-02 | U | 결과가 먼저, 프레임은 디코드 중 → 디코드 끝 | 디코드 중에는 표시 없음, 끝난 시각에 박스와 함께 표시, 결과 목록에서 빠짐 | `video.test.ts > REQ_AI_002 a result received before the frame shows the frame as soon as it is decoded` |
+| TC-AI-002-03 | U | 보류 1·2·3, 2의 결과 도착, 이어서 1의 결과 / 4·5 도착, 5가 먼저 디코드되어 표시된 뒤 4 디코드 | 2 표시, 1 버림, 3은 보류, 1의 결과는 그리지 않음 / 4는 화면보다 앞이라 버림, 폐기 수 0 | `video.test.ts > REQ_AI_002 showing a frame drops earlier held frames and the screen never goes back` |
+| TC-AI-002-04 | U | 0·100·900ms에 받은 보류 1·2·3, 600ms 판정 | 2만 박스 없이 표시, 1은 버림(결과 없이 표시한 수 1), 3은 보류 | `video.test.ts > REQ_AI_002 when several held frames pass the deadline only the latest is shown` |
+| TC-AI-002-05 | U | 결과 33개, 보류 9개 | 결과는 가장 먼저 받은 것, 보류는 순서상 가장 앞인 것을 버림(32·8), 폐기 수 0 | `video.test.ts > REQ_AI_002 the result list keeps 32 and held frames 8, dropping the earliest` |
+| TC-AI-002-06 | U | 프레임 100 표시 뒤 연결이 닫히고 DET 재시작: 새 연결의 프레임 0과 그 결과 | 새 연결의 프레임이 뒤로 보아 표시됨 | `video.test.ts > REQ_AI_002 frames of a new connection come after the shown frame of the previous one` |
+| TC-AI-002-07 | U | HmiController: IF-03 결과 뒤 IF-04 프레임, 디코드 끝 | 헤더 뒤 JPEG만 디코드, 디코드 전에는 표시 없음, 끝나면 박스와 함께 표시(비율 좌표), 지연 표본 1개 | `videoController.test.ts > REQ_AI_002 a frame from the video socket is shown with its IF-03 result once decoded` |
+| TC-AI-002-08 | U | HmiController: 결과 없는 프레임, 50ms마다 `videoTick` | 받은 뒤 500ms 이상 550ms 이하에 박스 없이 표시, 결과 없이 표시한 수 1 | `videoController.test.ts > REQ_AI_002 without a result the frame is shown without boxes by the 50ms video tick 0.5 to 0.55s after it is received` |
+| TC-AI-002-09 | U | 50·51 도착(디코드 시작), 52·53 도착, 그 상태에서 닫힘 / 50 디코드 성공, 51 실패, 53 성공 | 52·53은 디코드를 시작하지 않고 53만 대기(52 버림) / 닫으면 대기도 버리고 늦은 디코드는 아무것도 시작하지 않음 / 50이 끝나면 53 시작, 51 실패로는 시작할 것 없음, 보류 50·53, 폐기 수 1(51만) | `video.test.ts > REQ_AI_002 with two decodes in flight a new frame waits as the only latest one and starts when a decode ends` |
+| TC-AI-002-10 | U | 단조 100ms에 받은 프레임, 벽시계 −1시간에 단조 600ms 판정 / 단조 1100·1101ms / 벽시계 5000040ms에 결과와 함께 표시(capture_ts 4999900) | 박스 없이 표시 / 수신 중, 수신 없음(벽시계와 무관) / 지연 140ms | `video.test.ts > REQ_AI_002 the hold deadline and no-video follow the monotonic clock, while latency uses the wall clock` |
+| TC-AI-002-11 | U | HmiController: 10fps 프레임, 50ms 판정, 디코드가 D = 50·150·201·250·1000ms 걸리는 5초(사건 순서대로, 결과 없음) | 진행 중 디코드 2개 이하, 2초 뒤부터 영상 수신 중만, 표시한 프레임 ⌊(4500 − D) / max(100, D/2)⌋ − 2개 이상(평균 표시 간격 대략 max(100ms, D/2). 두 디코드가 짝지어 끝나 간격은 번갈아 나옴), 표시 순서 역행 없음 (1차 리뷰 재현: D ≥ 201에서 0장) | `videoController.test.ts > REQ_AI_002 frames keep showing when a decode takes longer than the frame interval` |
+| TC-AI-002-12 | U | HmiController: 프레임을 받은 뒤 벽시계 −1시간, 50ms 판정 10번 | 단조 0.5s에 표시 | `videoController.test.ts > REQ_AI_002 the hold deadline in the controller follows the monotonic clock when the wall clock steps back` |
+| TC-AI-002-13 | U | 1·2 디코드 중에 닫힘 → 재접속, 3 도착, 1 성공, 4 도착, 2 실패, 3 성공 | 3은 대기(닫힌 연결의 디코드 2개), 1이 끝나면 3 시작, 4는 대기, 2 실패는 폐기로 세지 않고 4 시작, 보류 3, 닫힌 연결의 결과는 상태에 없음 | `video.test.ts > REQ_AI_002 decodes still running from a closed connection count toward the limit of two until they end` |
+
+### 3.30 REQ-HMI-008 IF-04 연결 감시·재접속·수신 검증·영상 수신 없음 (HMI)
+
+U는 vitest, D는 시연 점검. DET와 함께 하는 시연 점검(영상 수신 중, 박스)은 DET 병합 뒤 추가한다.
+
+| TC ID | 수준 | 내용 | 기대 결과 | 테스트 |
+|---|---|---|---|---|
+| TC-HMI-008-01 | U | 텍스트, 15B, 1 MiB + 1B, SOI 아님 / 16B, 정확히 1 MiB | 넷 다 디코드 없이 폐기, 영상 폐기 수 4 / 둘 다 디코드 시작 | `video.test.ts > REQ_HMI_008 IF-04 messages breaking rules 1 to 3 are discarded and counted without decoding` |
+| TC-HMI-008-02 | U | capture_ts 0, 1794729600123, 2^53+1, 2^64−1, 12345678901234567890 / frame_id 2^32−1 | IF-03 JSON을 읽은 double과 같음 / 그대로 | `video.test.ts > REQ_HMI_008 capture_ts becomes the same double as the IF-03 JSON value` |
+| TC-HMI-008-03 | U | 디코드 실패만 옴, 연결 0ms | 폐기 수 1, 보류 없음, 1000ms까지 수신 중, 1001ms에 영상 수신 없음 | `video.test.ts > REQ_HMI_008 a frame that fails to decode is discarded and counted and is not a received frame` |
+| TC-HMI-008-04 | U | 처음 접속 중 / 200ms에 받은 프레임 표시 뒤 1200·1201ms / 새 프레임 | 접속 중(흐림) / 1200ms 수신 중, 1201ms 영상 수신 없음과 마지막 프레임 흐림 / 다시 수신 중 | `video.test.ts > REQ_HMI_008 no valid frame for over 1.0s shows no video and dims the last frame` |
+| TC-HMI-008-05 | U | 표시 1·보류 2·디코드 중 3·짝 없는 결과 9에서 연결 닫힘, 3의 디코드가 성공·실패로 늦게 끝남, 재접속 뒤 프레임 9 | 영상 연결 끊김, 마지막 프레임과 박스는 흐리게 남음, 보류 비움 / 표시·폐기 계수 없음 / 남겨 둔 결과 9와 짝지어 표시 | `video.test.ts > REQ_HMI_008 a closed connection shows disconnected and drops its held and decoding frames` |
+| TC-HMI-008-06 | U | 보류 1·2 뒤 2 표시 | 상태가 가진 이미지에서 1이 빠짐(호출자가 해제) | `video.test.ts > REQ_HMI_008 only images still held or shown are kept` |
+| TC-HMI-008-07 | U | `WsConnection`에 텍스트와 바이너리 | 둘 다 그대로 넘김(규칙 1은 경계에서 셈) | `wsConnection.test.ts > REQ_HMI_008 passes text and binary messages through unchanged for the boundary parser` |
+| TC-HMI-008-08 | U | HmiController: 영상 연결이 다섯 번 닫힘 | 매번 영상 연결 끊김, 재접속 간격 1000·2000·4000·5000·5000ms, 다시 열리면 수신 중, IF-03 연결·배너와 무관 | `videoController.test.ts > REQ_HMI_008 the video connection shows disconnected and reconnects 1s, 2s, 4s, then every 5s` |
+| TC-HMI-008-09 | U | HmiController(타이머는 건 연결별로 고름): 영상 접속이 5s 안에 열리지 않음 / 열린 뒤 4s 무수신 | 닫고 영상 연결 끊김 / 영상 소켓만 닫고 끊김 | `videoController.test.ts > REQ_HMI_008 a video connection that does not open in 5s or receives nothing for 4s is closed and retried` |
+| TC-HMI-008-10 | U | HmiController: 텍스트, SOI 아님, 디코드 실패, IF-03 형식 오류 하나, 1001ms 경과 | 영상 폐기 수 3, IF-03 폐기 수 1(따로), 영상 수신 없음 | `videoController.test.ts > REQ_HMI_008 decode failures and malformed video messages are counted apart from IF-03 discards` |
+| TC-HMI-008-11 | U | HmiController: 1·2 디코드, 2 표시, 4 표시, 5 디코드 중 연결 닫힘 뒤 디코드 끝, 재접속해 6 디코드 중 `stop` 뒤 디코드 끝 | 1(버림)·2(교체)·5(닫힌 연결의 늦은 결과) 해제, 화면의 4는 흐리게 남음, `stop`에서 4 해제, 6도 끝나는 대로 해제, 화면 프레임 없음 | `videoController.test.ts > REQ_HMI_008 images are released once dropped, replaced or decoded after the connection closed` |
+| TC-HMI-008-12 | U | 페이지 호스트 10.0.0.5, 빈 호스트, 빌드 변수 지정 | `ws://10.0.0.5:8081/video`, `ws://127.0.0.1:8081/video`, 지정한 주소 | `wsConnection.test.ts > REQ_HMI_008 default video URL is the page host on port 8081 path /video, override wins` |
+| TC-HMI-008-13 | D | 실제 GW·HMI, DET 없음(아무도 듣지 않는 IF-04 포트) | 영상 패널 `data-status` DISCONNECTED(경고로 올라가지 않음) | `hmi/e2e/smoke.mjs` 1단계 |
+| TC-HMI-008-14 | U | HmiController: 처음 두 decode 호출이 동기로 throw, 프레임 1·2·3 | 폐기 수 2, 3은 디코드를 시작해 0.5s 뒤 표시 | `videoController.test.ts > REQ_HMI_008 a decoder that throws synchronously counts as a decode failure and frees its slot` |
+
+### 3.31 REQ-PERF-002 캡처 → 결과와 함께 표시 지연 p50·p95 (HMI)
+
+U는 vitest(`state/video.ts`). 표본은 결과와 함께 표시한 시각(디코드 완료 포함) − capture_ts이며, 가짜 시계로 디코드 완료 시각을 정해 기대값을 정한다(ICD 8.3). 실측값(DET와 한 PC)은 DET 병합 뒤 STR에 적는다(TBD-01).
+
+| TC ID | 수준 | 내용 | 기대 결과 | 테스트 |
+|---|---|---|---|---|
+| TC-PERF-002-01 | U | 표본 없음 / 지연 20·30·…·210ms 프레임 20개와 결과 없이 표시 1개, 21200ms에 판정 / 경계 12130 + 10000ms와 그 1ms 뒤 / 창이 모두 지난 뒤 | 모두 "—"·0 / 최근 10초 9개, p50 170·p95 210(최근접 순위), 결과 없이 1 / 9개, 그 뒤 8개(p50 170) / "—"·0 | `video.test.ts > REQ_PERF_002 latency p50 and p95 by nearest rank over the last 10s with the sample count and frames shown without results` |
+
+### 3.32 REQ-AI-004 프레임마다 DETECTION, 송신 규칙 (DET)
 
 U 수준의 시각은 가짜 시각(2.2)이다. 스텁 패턴은 SDD 10.3, 송신 규칙은 ICD 6.2다.
 
@@ -591,7 +655,7 @@ U 수준의 시각은 가짜 시각(2.2)이다. 스텁 패턴은 SDD 10.3, 송�
 | TC-AI-004-16 | U | DET 본체: 프레임 4~7의 UDP 송신이 OSError | 10프레임 모두 내고 영상도 10개, stdout은 `send_error`·`send_ok` 한 줄씩 | `test_REQ_AI_004_send_error_does_not_stop_frames` |
 | TC-AI-004-17 | U | `to_detection`: 신뢰도 1e305, x·w 1e308, 음의 1e308 박스 | 예외 없음. 신뢰도 10000, 넘치는 박스는 이미지 끝까지 잘리거나 너비 0이라 제외 | `test_REQ_AI_004_overflowing_detector_values_do_not_stop_detection` |
 
-### 3.29 REQ-AI-005 IF-04 영상 송신, 느린 HMI 격리 (DET)
+### 3.33 REQ-AI-005 IF-04 영상 송신, 느린 HMI 격리 (DET)
 
 | TC ID | 수준 | 내용 | 기대 결과 | 테스트 |
 |---|---|---|---|---|
@@ -632,7 +696,7 @@ U 수준의 시각은 가짜 시각(2.2)이다. 스텁 패턴은 SDD 10.3, 송�
 - **합격 기준**: 30개 간격 모두 1000 ± 100ms, 모든 패킷이 검증 규칙 ①~⑤를 통과
 - **자동화**: `tests/integration/test_stp_com.py::test_REQ_COM_007_heartbeat_interval` (`-m slow`)
 
-### TC-HMI-001-03·13, TC-HMI-002-03, TC-HMI-003-08, TC-HMI-004-07, TC-HMI-006-01, TC-HMI-006-11, TC-CMD-001-08·09, TC-CMD-004-02 시연 점검
+### TC-HMI-001-03·13, TC-HMI-002-03, TC-HMI-003-08, TC-HMI-004-07·11, TC-HMI-006-01, TC-HMI-006-11, TC-HMI-008-13, TC-CMD-001-08·09, TC-CMD-004-02 시연 점검
 
 1. `gateway/build/ugvc_gateway`를 빌드하고 `hmi/`에서 `npm install`을 한다.
 2. 저장소 루트에서 세 번 실행한다:
@@ -649,7 +713,7 @@ NODE_PATH=$(npm root -g) node hmi/e2e/smoke.mjs --clock-skew 3000
 NODE_PATH=$(npm root -g) node hmi/e2e/smoke.mjs --clock-skew -5000
 ```
 
-3. 스크립트가 GW(빈 포트), vite, chromium을 띄우고 11단계(GW 접속 → SIM 송신 → 시계 +3초 계단 변화 → 명령 확인·송신 → 결과 전 GW 재시작과 경고가 붙은 새 명령 → SIM 중지 → GW 중지 → GW 재시작 → SIM 다시 기동과 경로점 3개 → SIM 일시 정지 → GW 재시작)를 화면 속성(`data-level`, `data-stale`, `data-heading`, 경고의 `data-kind`·`data-state`, 경로점의 `data-order`·`data-current`, 경로 pane의 class), 지도 레이어 점 수(`__ugvcTrackPoints`), 정확한 문구, 배너 변화 기록, GW WebSocket 생성 횟수, GW 진단 기록의 `cmd sent` 줄로 확인한다. 3단계는 차량 LOST 경고 지연(3.23 측정 방법)을 출력한다. 페이지 오류가 하나라도 나거나, 단계 끝에 HMI가 형식 오류로 폐기한 IF-03 메시지(상태 패널 `discarded`)가 하나라도 있으면 실패한다(SIM이 1Hz로 보내는 `route`를 HMI가 알아듣는지도 여기서 드러난다).
+3. 스크립트가 GW(빈 포트), vite(IF-04는 아무도 듣지 않는 빈 포트, DET는 띄우지 않음), chromium을 띄우고 11단계(GW 접속 → SIM 송신 → 시계 +3초 계단 변화 → 명령 확인·송신 → 결과 전 GW 재시작과 경고가 붙은 새 명령 → SIM 중지 → GW 중지 → GW 재시작 → SIM 다시 기동과 경로점 3개 → SIM 일시 정지 → GW 재시작)를 화면 속성(`data-level`, `data-stale`, `data-heading`, 경고의 `data-kind`·`data-state`, 경로점의 `data-order`·`data-current`, 경로 pane의 class), 지도 레이어 점 수(`__ugvcTrackPoints`), 정확한 문구, 배너 변화 기록, GW WebSocket 생성 횟수, GW 진단 기록의 `cmd sent` 줄로 확인한다. 3단계는 차량 LOST 경고 지연(3.23 측정 방법)을 출력한다. 페이지 오류가 하나라도 나거나, 단계 끝에 HMI가 형식 오류로 폐기한 IF-03 메시지(상태 패널 `discarded`)가 하나라도 있으면 실패한다(SIM이 1Hz로 보내는 `route`를 HMI가 알아듣는지도 여기서 드러난다).
 4. 합격: 세 번 모두 마지막 줄이 `PASS`이고, 실행 뒤 `ugvc_gateway`·`vite`·`ugvc_sim`(`python3 -m ugvc_sim`) 프로세스가 남지 않는다. 화면 캡처는 STR(05)에 붙인다.
 
 ---

@@ -1,7 +1,7 @@
 // 경고 체계 (REQ-HMI-003·004, SRS 표 3-1 발생 조건, 표 3-2 수명). 순수 함수.
 //
 // 두 단계로 나눈다.
-// 1. alertConditions(state, conn, fresh): 지금 성립한 조건의 집합. 이미 있는 판정(연결 상태, 신선도, 차량 링크,
+// 1. alertConditions(state, conn, fresh, now): 지금 성립한 조건의 집합. 이미 있는 판정(연결 상태, 신선도, 링크,
 //    텔레메트리 mode·flags, 명령 상태)을 그대로 입력으로 쓴다. 이력이 없다.
 // 2. reconcile(이전 경고 목록, 조건 집합) → 새 목록, acknowledge(목록, id) → 새 목록. 수명 규칙(표 3-2)은 여기 하나에 있다.
 //
@@ -11,11 +11,10 @@
 //   ACKED   조건이 이어지는 중에 확인함 ("확인됨"으로 남는다). 명령 결과 경고는 확인하면 사라지므로 화면에 보이지 않는다
 //
 // 경고는 조건의 key로 맞춘다: 조건마다 1개(key = 종류), 명령 결과 조건은 명령마다 1개(key = 종류:req_id).
-//
-// 이번 범위 밖(DET 연결 주에 추가): 탐지 노드 링크 LOST·DEGRADED, 신규 표적 탐지 (SDD 8.7).
 
 import type { Freshness, HmiState } from "./hmiState";
 import type { SentCommand } from "./commands";
+import { CLASSES } from "../if03/messages";
 import { commandLabel, gwHealth, type ConnView } from "./view";
 
 export const ALERT_LEVELS = ["WARNING", "CAUTION", "ADVISORY"] as const; // 화면 순서
@@ -31,7 +30,10 @@ export type AlertKind =
   | "CMD_FAILED"
   | "CMD_UNCONFIRMED"
   | "BATTERY_LOW"
-  | "VEHICLE_DEGRADED";
+  | "DETECTOR_LOST"
+  | "VEHICLE_DEGRADED"
+  | "DETECTOR_DEGRADED"
+  | "NEW_TARGET";
 
 interface KindSpec {
   level: AlertLevel;
@@ -49,7 +51,10 @@ const KINDS: Record<AlertKind, KindSpec> = {
   CMD_FAILED: { level: "CAUTION", latched: true },
   CMD_UNCONFIRMED: { level: "CAUTION", latched: true },
   BATTERY_LOW: { level: "CAUTION", latched: false },
+  DETECTOR_LOST: { level: "CAUTION", latched: false },
   VEHICLE_DEGRADED: { level: "ADVISORY", latched: false },
+  DETECTOR_DEGRADED: { level: "ADVISORY", latched: false },
+  NEW_TARGET: { level: "ADVISORY", latched: false },
 };
 
 export interface Condition {
@@ -76,6 +81,9 @@ export interface AlertList {
 
 export const emptyAlerts = (): AlertList => ({ alerts: [], nextId: 1 });
 
+/** 신규 표적: class를 마지막으로 받은 뒤 이 시간 안(경계 포함)이면 조건 성립 (SRS 표 3-1, HMI 수신 시각 기준) */
+export const NEW_TARGET_WINDOW_MS = 1000;
+
 const cond = (kind: AlertKind, text: string, key: string = kind): Condition => ({ key, kind, text });
 
 function commandConditions(c: SentCommand): Condition[] {
@@ -92,15 +100,23 @@ function commandConditions(c: SentCommand): Condition[] {
 }
 
 /**
- * 지금 성립한 조건 (SRS 표 3-1). GW 연결이 끊겼거나 데이터가 지연된 동안 차량 조건은 마지막으로 받은 값으로
+ * 지금 성립한 조건 (SRS 표 3-1). GW 연결이 끊겼거나 데이터가 지연된 동안 차량·탐지 노드 조건은 마지막으로 받은 값으로
  * 판정한다(표 3-1 아래 문단). 받은 적 없는 값(link_status 전, 텔레메트리 전)으로는 경고하지 않는다.
- * GW 조건은 배너(REQ-HMI-006)와 같은 분류 gwHealth()를 쓴다: 첫 접속 중은 끊김이 아니고, 기준선 재설정 접속은 끊김이 아니라 지연이다
+ * GW 조건은 배너(REQ-HMI-006)와 같은 분류 gwHealth()를 쓴다: 첫 접속 중은 끊김이 아니고, 기준선 재설정 접속은 끊김이 아니라 지연이다.
+ * now(HMI 벽시계)는 신규 표적의 1.0초 창에만 쓴다
  */
-export function alertConditions(s: HmiState, conn: ConnView, fresh: Freshness): Condition[] {
+export function alertConditions(s: HmiState, conn: ConnView, fresh: Freshness, now: number): Condition[] {
   const out: Condition[] = [];
   const link = s.link.VEHICLE?.state;
   if (link === "LOST") out.push(cond("VEHICLE_LOST", "차량 링크 LOST"));
   if (link === "DEGRADED") out.push(cond("VEHICLE_DEGRADED", "차량 링크 DEGRADED"));
+  const det = s.link.DETECTOR?.state; // GW가 첫 패킷 전이라 보고한 LOST도 LOST다 (표 3-1)
+  if (det === "LOST") out.push(cond("DETECTOR_LOST", "탐지 노드 링크 LOST"));
+  if (det === "DEGRADED") out.push(cond("DETECTOR_DEGRADED", "탐지 노드 링크 DEGRADED"));
+  for (const c of CLASSES) {
+    const seen = s.classSeenAt[c];
+    if (seen !== undefined && now - seen <= NEW_TARGET_WINDOW_MS) out.push(cond("NEW_TARGET", `신규 표적 탐지: ${c}`, `NEW_TARGET:${c}`));
+  }
   const v = s.vehicle;
   if (v?.mode === "FAULT") out.push(cond("VEHICLE_FAULT", "차량 모드 FAULT"));
   if (v?.flags.includes("FAILSAFE_ACTIVE")) out.push(cond("FAILSAFE", "차량 Failsafe 정지 (HEARTBEAT 두절)"));

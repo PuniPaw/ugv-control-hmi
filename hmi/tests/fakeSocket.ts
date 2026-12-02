@@ -1,5 +1,5 @@
 // 시험용 가짜 WebSocket (gwConnection·hmiController 시험이 함께 쓴다). 시험 파일이 아니다.
-import type { SocketLike } from "../src/net/gwConnection";
+import type { SocketLike } from "../src/net/wsConnection";
 
 export class FakeSocket implements SocketLike {
   onopen: SocketLike["onopen"] = null;
