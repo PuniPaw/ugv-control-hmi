@@ -4,7 +4,7 @@
 |---|---|
 | 문서번호 | UGVC-SDD-001 |
 | 시스템 | AI 표적 탐지 기반 UGV 원격 관제 시스템 (가칭 UGVC) |
-| 버전 | v0.10.5 (초안) |
+| 버전 | v0.10.6 (초안) |
 | 작성일 | 2026-11-11 |
 | 관련 문서 | UGVC-SRS-001 v0.17, UGVC-ICD-001 v0.22, UGVC-STP-001 v0.44, ADR-001, ADR-002, ADR-003, ADR-004 |
 
@@ -53,6 +53,7 @@
 | v0.10.3 | 2026-12-02 | 10장 DET 구조 신설(SRS v0.17 REQ-AI-004·005, ICD v0.20 6.2·8.1·8.2, ADR-004): 한 프로세스(`python -m ugvc_det`, asyncio 단일 스레드), 탐지기 자리(`Detector.detect`)와 그 밖의 송신 규칙(`to_detection`), frame_id만으로 정하는 스텁 패턴(5s 주기), 미리 만든 JPEG 50장(실행에 Pillow 불필요), IF-04 서버(HMI별 최신 1프레임, 접속 수 4는 TCP 수락부터, ping 판정 `PingJudge`). 1장 범위·2장 모듈 그림에 DET 추가 |
 | v0.10.4 | 2026-12-02 | 10장 PR #74 1차 리뷰 반영: 10.5 송신 태스크는 앞 프레임이 DET를 다 떠난 뒤(라이브러리 송신 버퍼 + 커널 송신 큐 SIOCOUTQ가 0)에만 슬롯에서 꺼냄(기본 버퍼에 수 초 분량이 쌓여 느린 HMI가 옛 프레임을 받고 ping이 밀려 끊기던 결함), DET 안에 머무는 늦음의 상한과 한계(HMI 쪽 수신 버퍼), 끊김 사유에 거절(404·503)·핸드셰이크 미완료·close code·`server shutdown`, `stop()`은 남은 연결을 바로 끊음, 두 번째 신호는 바로 종료. 10.2 반올림 전에 값을 잘라 넘침이 없음. 10.6 실제 소켓 시험은 판정 주기·대기 함수만 주입 |
 | v0.10.5 | 2026-12-02 | 10.5 PR #74 2차 리뷰 반영: 늦음 상한의 한계를 사실대로(HMI가 메시지를 늦게 비우면, 예: 브라우저 `onmessage`가 메인 스레드를 막으면 HMI 쪽에 옛 프레임이 쌓이고 ping이 밀려 끊김. 실제 Chromium 측정 인용, HMI 쪽 요구는 이슈 #79), 다른 PC의 HMI는 프레임마다 RTT·지연 ACK가 더해짐, 닫힌 소켓은 커널 큐를 보지 않음, 종료로 끊은 핸드셰이크 중 연결의 사유는 `server shutdown`, 두 번째 신호는 종료 코드 128 + 신호, 송신 대기도 주입한 대기 함수 |
+| v0.10.6 | 2026-12-02 | 8.9 시험 "화면": 시연 점검이 DET(`python3 -m ugvc_det`)도 띄운다. 1단계는 DET 없이, 1b단계에 그 IF-04 포트로 DET를 띄워 영상·박스(스텁 패턴)·신규 표적·탐지 지연을, 마지막 단계에 DET를 멈춰 탐지 노드 LOST와 영상 연결 끊김을 확인(STP v0.45) |
 
 ---
 
@@ -614,7 +615,7 @@ stateDiagram-v2
 | 영상 | `if04/frame.ts`·`state/video.ts` 순수 함수(규칙 1~4와 경계값, capture_ts double 일치, 짝 열쇠 둘 다, 박스 비율, 0.5s 경계, 결과 먼저 도착, 앞 프레임 버림·역행 없음, 기한 지난 것 중 가장 뒤, 상한 32·8과 버림, 디코드 중 2개·디코드 대기 1개, 새 연결 순서, 단조 시계 기한, 지연 창·최근접 순위·10초 경계)와 `HmiController`(IF-03·IF-04 가짜 소켓과 가짜 디코드, 타이머는 건 연결별로 기록: 재접속 1·2·4·5초, 접속·무수신 제한, 디코드 뒤 표시와 지연, 50ms `videoTick`으로 0.5~0.55초 표시, 폐기 수 분리, 이미지 해제(버림·교체·닫힌 연결의 늦은 디코드·`stop`), 디코드가 D = 50·150·201·250·1000ms 걸리는 5초를 사건 순서대로 돌려 진행 중 디코드 2개 이하·영상 수신 중 유지·표시 수, 닫힌 연결의 디코드도 상한에 셈, 동기로 throw하는 디코드, 벽시계 보정에도 기한 유지, 다시 그리기 횟수(실제 Vue watch), 탐지 노드 경고·신규 표적 풀림 1.0~1.25초). 기대값은 ICD 8장 값을 그대로 적는다. 실제 DET와의 시연 점검은 DET 병합 뒤 |
 | 명령 패널 | `state/commands.ts` 순수 함수(확인 없는 기록 불가, 결과 대응, 끊김·재설정 → 결과 미확인과 확인 단계 닫힘, 결과 전 명령은 상한으로 밀리지 않음, 같은 종류 경고, 경로점 입력)와 `HmiController`(가짜 소켓이 받은 텍스트로 송신 여부·req_id 확인: 확인 절차, LOST·GW 끊김·재접속 뒤 link_status 전 차단, 끊김 뒤 10초 동안 재송신 없음, 30초 늦은 결과도 결과 대기 유지, 재설정의 버린 적체에서 잃은 결과는 결과 미확인, 다시 시도는 경고가 붙은 새 명령, 경고한 명령의 결과가 오면 확인 단계 닫힘). 시연 점검은 GW 진단의 `cmd sent` 줄로 실제 송신을 확인한다 |
 | 경고 체계 | `state/alerts.ts` 순수 함수(조건별 등급, 받지 않은 값은 경고 아님, 탐지 노드 링크, class별 신규 표적 1.0초 경계, 수명 규칙 전이 전부, 명령 결과 경고, 순서)와 `HmiController`(LOST 경고가 그 메시지로 낸 화면에 있음, 데이터 지연은 tick 하나 안, GW 끊김 중 마지막 값, 확인 동작). 기대값은 SRS 표에서 옮긴다 |
-| 화면 | `hmi/e2e/smoke.mjs`: 실제 GW·SIM·HMI(vite)와 Playwright로 시연 점검(STP 수준 D). 화면 속성(`data-level`, `data-stale`, `data-heading`)과 개발 서버 훅(`__ugvcTrackPoints`)으로 판정하고, `--clock-skew`로 시계 차가 있는 배치와, 실행 중 시계 +3초 계단 변화 뒤 회복(GW WebSocket 재접속 정확히 1회, `MutationObserver`로 기록한 배너 변화에 "기준선 재설정 중"이 있고 "GW 연결 끊김"이 없음)도 확인. 명령은 SIM(`python3 -m ugvc_sim`)의 ACK로 확인·취소·ACCEPTED, SIM을 `--drop-first`로 다시 띄워 ACK 없는 상태에서 결과 전 GW 재시작 뒤 재송신 없음과 경고가 붙은 새 명령(새 req_id)·TIMEOUT, LOST·GW 끊김 차단을 확인. 경고는 화면 속성(`data-kind`·`data-state`)으로 해제됨·확인·명령 결과 경고를 확인하고, SIM을 멈춰 차량 LOST 경고 지연(STP 3.23)을 잰다. DET는 아직 띄우지 않으므로(IF-04는 아무도 듣지 않는 포트) 1단계에서 탐지 노드 LOST CAUTION과 영상 패널 `data-status` DISCONNECTED를 확인한다 |
+| 화면 | `hmi/e2e/smoke.mjs`: 실제 GW·SIM·HMI(vite)와 Playwright로 시연 점검(STP 수준 D). 화면 속성(`data-level`, `data-stale`, `data-heading`)과 개발 서버 훅(`__ugvcTrackPoints`)으로 판정하고, `--clock-skew`로 시계 차가 있는 배치와, 실행 중 시계 +3초 계단 변화 뒤 회복(GW WebSocket 재접속 정확히 1회, `MutationObserver`로 기록한 배너 변화에 "기준선 재설정 중"이 있고 "GW 연결 끊김"이 없음)도 확인. 명령은 SIM(`python3 -m ugvc_sim`)의 ACK로 확인·취소·ACCEPTED, SIM을 `--drop-first`로 다시 띄워 ACK 없는 상태에서 결과 전 GW 재시작 뒤 재송신 없음과 경고가 붙은 새 명령(새 req_id)·TIMEOUT, LOST·GW 끊김 차단을 확인. 경고는 화면 속성(`data-kind`·`data-state`)으로 해제됨·확인·명령 결과 경고를 확인하고, SIM을 멈춰 차량 LOST 경고 지연(STP 3.23)을 잰다. 1단계는 DET 없이(IF-04는 아무도 듣지 않는 포트) 탐지 노드 LOST CAUTION과 영상 패널 `data-status` DISCONNECTED를, 1b단계는 그 포트로 띄운 DET(`python3 -m ugvc_det`, 결정적 스텁)로 영상 수신 중·표시 프레임별 박스 수(스텁 패턴)·신규 표적 ADVISORY 네 클래스·탐지 지연 p50·p95를, 마지막 단계는 DET를 멈춰 탐지 노드 LOST와 영상 연결 끊김·마지막 프레임 흐림을 확인한다. 단계 끝마다 IF-03·IF-04 폐기 0을 본다 |
 
 ## 9. 미정 사항
 

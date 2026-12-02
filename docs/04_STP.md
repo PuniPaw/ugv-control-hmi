@@ -4,7 +4,7 @@
 |---|---|
 | 문서번호 | UGVC-STP-001 |
 | 시스템 | AI 표적 탐지 기반 UGV 원격 관제 시스템 (가칭 UGVC) |
-| 버전 | v0.44 (초안) |
+| 버전 | v0.45 (초안) |
 | 작성일 | 2026-11-10 |
 | 관련 문서 | UGVC-SRS-001 v0.17, UGVC-ICD-001 v0.22, UGVC-SDD-001 v0.10.5, ADR-001, ADR-002, ADR-004 |
 
@@ -56,6 +56,7 @@
 | v0.42 | 2026-12-02 | DET 구현(SDD v0.10.3 10장): TC-AI-004(DET 송신 규칙, 스텁 패턴, JPEG 크기, 10Hz 일정, DET → GW 통합)·TC-AI-005(IF-04 형식, HMI별 최신 1프레임, ping 판정, 404·503, 접속 뒤 프레임만, 느린 HMI 격리) 추가. 3.9 체크리스트 DETECTION 행에 Python codec 시험. 1.2 범위에 AI(REQ-AI-004·005). `check_stp_tests.py`의 pytest 수집 경로에 `detector` |
 | v0.43 | 2026-12-02 | PR #74 1차 리뷰 반영(SDD v0.10.4): TC-AI-005-10(느리게 읽는 HMI 20·30 KB/s: 끊기지 않음, 버림, 받은 프레임 늦음 1.0s 이하)·TC-AI-005-11(핸드셰이크 중 연결이 있어도 stop 1.0s 안)·TC-AI-004-17(넘치는 탐지기 값) 추가. TC-AI-005-08은 HMI 수신 버퍼 4 KiB로 결정적(버림 ≥ 20), 키운 프레임 제거, 수준을 U로(2.1의 I는 GW 실행 파일). TC-AI-005-05는 거절 사유 기록도 확인. TC-AI-004-15 기대값은 스텁 표에서 옮긴 리터럴. 2.2에 `VideoServer` 실제 소켓 예외. TC-AI-004-16을 -15 뒤로 |
 | v0.44 | 2026-12-02 | PR #74 2차 리뷰 반영(SDD v0.10.5): TC-AI-005-06은 거절 기록(`rejected 503` 2줄)도 확인, TC-AI-005-11의 기록 사유는 `server shutdown`. TC-AI-005-10의 HMI 수신 버퍼 4 KiB가 빼 둔 경우(HMI가 늦게 비움)는 SDD 10.5 한계와 이슈 #79 |
+| v0.45 | 2026-12-02 | 시연 점검에 DET 통합: 1b단계(DET 기동)와 7단계(DET 정지) 추가, 4장을 13단계로. TC-AI-001-04(표시 프레임별 박스 수가 스텁 패턴과 같음)·TC-HMI-004-12(신규 표적 ADVISORY 네 클래스, DET 정지 뒤 탐지 노드 LOST CAUTION)·TC-HMI-008-15(DET 기동 뒤 영상 수신 중, 정지 뒤 영상 연결 끊김과 마지막 프레임 흐림)·TC-PERF-002-02(실측 p50·p95 출력) 추가. 단계 끝 점검에 HMI 영상 폐기 0 추가 |
 
 ---
 
@@ -90,7 +91,7 @@ SRS의 각 요구사항을 어떤 시험으로, 어떤 기준으로 검증하는
 |---|---|---|---|
 | U | 단위 | GoogleTest (C++), pytest (Python), vitest (HMI TypeScript) | 직렬화, 검증 규칙, 링크 판정, seq·유실 처리, HMI 상태 갱신·재접속. 시간 판정은 모두 가짜 시계로 시험 |
 | I | 통합 | pytest + GW 실행 파일 | 실제 주기·처리량이 필요한 항목 (REQ-COM-001 처리량, REQ-COM-007 주기) |
-| D | 시연 점검 | `hmi/e2e/smoke.mjs` (Playwright chromium) + 실제 GW·SIM·HMI | 화면 표시 요구사항(SRS 검증 방법 D). 화면 요소를 자동으로 확인하고 화면을 캡처해 STR에 붙인다 |
+| D | 시연 점검 | `hmi/e2e/smoke.mjs` (Playwright chromium) + 실제 GW·SIM·DET·HMI | 화면 표시 요구사항(SRS 검증 방법 D). 화면 요소를 자동으로 확인하고 화면을 캡처해 STR에 붙인다 |
 | R | 검사 | RTM 스크립트 출력 + 체크리스트 | REQ-QUAL-001 |
 
 ### 2.2 시계 주입
@@ -497,6 +498,7 @@ U는 vitest(순수 함수 `state/alerts.ts`, `HmiController`), D는 시연 점�
 | TC-HMI-004-09 | U | detection: PERSON·VEHICLE을 1000ms, 객체 없음 1500ms, PERSON 1800ms에 받음. 판정 시각 2000·2001·2800·2801ms, 끊겼다 3000ms에 다시 PERSON | 2000ms에 class마다 ADVISORY 둘, 2001ms에 VEHICLE 풀림(1.0s 경계 포함), 2801ms에 PERSON 풀림, 다시 오면 새 경고(새 번호) | `alerts.test.ts > REQ_HMI_004 a new target advisory per class lasts while that class was received within the last 1.0s` |
 | TC-HMI-004-10 | U | HmiController: DETECTOR LOST → CONNECTED, 영상 연결 없이 VEHICLE detection, 250ms tick | 탐지 노드 LOST CAUTION ACTIVE → 해제됨, 신규 표적 ADVISORY가 그 메시지의 화면에, 마지막 수신 뒤 1000ms 초과 1250ms 이하에 사라짐 | `videoController.test.ts > REQ_HMI_004 detector link alerts and a new target advisory come through the controller and the target clears by tick` |
 | TC-HMI-004-11 | D | 실제 GW·HMI, DET 없음: GW 접속 | GW가 보낸 DETECTOR LOST로 탐지 노드 LOST CAUTION ACTIVE(배너 아래) | `hmi/e2e/smoke.mjs` 1단계 |
+| TC-HMI-004-12 | D | 실제 DET·GW·HMI: DET 기동, 6s 동안 아래 자리(`alerts-advisory`)의 신규 표적 경고 문구를 `MutationObserver`로 기록 / 끝에 DET 정지 | 탐지 노드 LOST가 해제됨(확인하면 사라짐), 신규 표적 ADVISORY가 PERSON·VEHICLE·ARMORED_VEHICLE·UNKNOWN 네 클래스 모두이고 그 밖은 없음 / 탐지 노드 링크 LOST, 탐지 노드 LOST CAUTION ACTIVE. 변이 확인: UNKNOWN 신규 표적 조건을 빼면 실패 | `hmi/e2e/smoke.mjs` 1b·7단계 |
 
 ### 3.24 REQ-LOG-001 유효 패킷·이벤트 DB 저장 (GW)
 
@@ -581,6 +583,7 @@ U는 vitest(`state/video.ts` 순수 함수). 기대값은 ICD 8.3의 값을 그�
 | TC-AI-001-01 | U | 결과 (5, 1000)·(6, 2000)이 있는데 프레임 (5, 2000) 도착, 이어서 결과 (5, 2000)(객체 2개) | 앞의 둘과 짝짓지 않고 보류, (5, 2000) 결과가 오면 박스 2개와 함께 표시 | `video.test.ts > REQ_AI_001 a result is paired only with the frame whose frame_id and capture_ts are both equal` |
 | TC-AI-001-02 | U | img 640 × 480의 박스 (64, 48, 320, 240)를 320 × 240으로 표시 / img 100 × 50, 박스 (10, 5, 50, 25) | 화면 좌표 (32, 24, 160, 120) / 비율 (0.1, 0.1, 0.5, 0.5), class·신뢰도 그대로 | `video.test.ts > REQ_AI_001 box coordinates are proportional to the displayed size against the detection img_w and img_h` |
 | TC-AI-001-03 | U | `watchShownImage`(실제 Vue `watch`): 첫 프레임 뒤 캔버스 생김, 같은 이미지의 새 화면 판정 5번, 다음 프레임 | 그리기 1회, 그대로 1회, 2회 | `watchShownImage.test.ts > REQ_AI_001 the video canvas redraws only when the shown image changes, not on every new view` |
+| TC-AI-001-04 | D | 실제 DET(결정적 스텁, ADR-004)·GW·HMI: DET 기동 뒤 6s(스텁 한 주기 5s보다 길게) 동안 영상 패널의 표시 프레임 변화를 페이지 안 `MutationObserver`로 모두 기록 | 표시 30프레임 이상, 절반 넘게 결과와 함께, frame_id가 계속 늘어남, 결과와 함께 표시한 프레임의 박스 수(`data-box-count`)가 스텁 패턴(frame_id % 50이 10~24면 1, 30~44면 3, 나머지 0. 신뢰도 0.30 객체는 빠짐)과 같고 0·1·3개가 모두 나옴, 결과 없이 표시한 프레임은 박스 0, 캔버스 1개. 변이 확인: 화면 박스에서 객체 하나를 빼면 실패 | `hmi/e2e/smoke.mjs` 1b단계 |
 
 ### 3.29 REQ-AI-002 결과를 최대 0.5s 기다려 표시, 늦은 결과는 그리지 않음 (HMI)
 
@@ -604,7 +607,7 @@ U는 vitest(`state/video.ts`, `HmiController`에 IF-03·IF-04 가짜 소켓과 �
 
 ### 3.30 REQ-HMI-008 IF-04 연결 감시·재접속·수신 검증·영상 수신 없음 (HMI)
 
-U는 vitest, D는 시연 점검. DET와 함께 하는 시연 점검(영상 수신 중, 박스)은 DET 병합 뒤 추가한다.
+U는 vitest, D는 시연 점검. 박스 표시는 TC-AI-001-04에서 본다.
 
 | TC ID | 수준 | 내용 | 기대 결과 | 테스트 |
 |---|---|---|---|---|
@@ -622,14 +625,16 @@ U는 vitest, D는 시연 점검. DET와 함께 하는 시연 점검(영상 수�
 | TC-HMI-008-12 | U | 페이지 호스트 10.0.0.5, 빈 호스트, 빌드 변수 지정 | `ws://10.0.0.5:8081/video`, `ws://127.0.0.1:8081/video`, 지정한 주소 | `wsConnection.test.ts > REQ_HMI_008 default video URL is the page host on port 8081 path /video, override wins` |
 | TC-HMI-008-13 | D | 실제 GW·HMI, DET 없음(아무도 듣지 않는 IF-04 포트) | 영상 패널 `data-status` DISCONNECTED(경고로 올라가지 않음) | `hmi/e2e/smoke.mjs` 1단계 |
 | TC-HMI-008-14 | U | HmiController: 처음 두 decode 호출이 동기로 throw, 프레임 1·2·3 | 폐기 수 2, 3은 디코드를 시작해 0.5s 뒤 표시 | `videoController.test.ts > REQ_HMI_008 a decoder that throws synchronously counts as a decode failure and frees its slot` |
+| TC-HMI-008-15 | D | 실제 DET·GW·HMI: 1단계에서 아무도 듣지 않던 IF-04 포트로 DET 기동 / 시나리오 끝에 DET 정지(SIGTERM) | 8s 안에 영상 패널 `data-status` OK(재접속 간격 1·2·4·5s) / 3s 안에 DISCONNECTED, `data-stale` true, 마지막 프레임 캔버스는 남음. 모든 단계 끝에 영상 폐기(`video-discarded`) 없음 | `hmi/e2e/smoke.mjs` 1b·7단계 |
 
 ### 3.31 REQ-PERF-002 캡처 → 결과와 함께 표시 지연 p50·p95 (HMI)
 
-U는 vitest(`state/video.ts`). 표본은 결과와 함께 표시한 시각(디코드 완료 포함) − capture_ts이며, 가짜 시계로 디코드 완료 시각을 정해 기대값을 정한다(ICD 8.3). 실측값(DET와 한 PC)은 DET 병합 뒤 STR에 적는다(TBD-01).
+U는 vitest(`state/video.ts`). 표본은 결과와 함께 표시한 시각(디코드 완료 포함) − capture_ts이며, 가짜 시계로 디코드 완료 시각을 정해 기대값을 정한다(ICD 8.3). D는 시연 점검이 실제 DET와 한 PC에서 화면의 p50·p95를 읽어 출력한다. 목표값은 TBD-01이라 여기서는 값이 나오는지와 범위만 보고, 출력한 값을 STR에 적는다.
 
 | TC ID | 수준 | 내용 | 기대 결과 | 테스트 |
 |---|---|---|---|---|
 | TC-PERF-002-01 | U | 표본 없음 / 지연 20·30·…·210ms 프레임 20개와 결과 없이 표시 1개, 21200ms에 판정 / 경계 12130 + 10000ms와 그 1ms 뒤 / 창이 모두 지난 뒤 | 모두 "—"·0 / 최근 10초 9개, p50 170·p95 210(최근접 순위), 결과 없이 1 / 9개, 그 뒤 8개(p50 170) / "—"·0 | `video.test.ts > REQ_PERF_002 latency p50 and p95 by nearest rank over the last 10s with the sample count and frames shown without results` |
+| TC-PERF-002-02 | D | 실제 DET·GW·HMI 한 PC, DET 기동 6s 뒤 상태 패널 `latency-p50`·`latency-p95`·`latency-samples`·`latency-no-result`를 읽음. 표시 시각과 capture_ts가 둘 다 벽시계라 페이지 시계를 옮긴 만큼(`--clock-skew`) 빼서 판정 | 표본 30개 이상, 0ms ≤ p50 ≤ p95 < 1000ms, 값 출력. 변이 확인: 지연 계산에 2000ms를 더하면 실패 | `hmi/e2e/smoke.mjs` 1b단계 |
 
 ### 3.32 REQ-AI-004 프레임마다 DETECTION, 송신 규칙 (DET)
 
@@ -696,9 +701,9 @@ U 수준의 시각은 가짜 시각(2.2)이다. 스텁 패턴은 SDD 10.3, 송�
 - **합격 기준**: 30개 간격 모두 1000 ± 100ms, 모든 패킷이 검증 규칙 ①~⑤를 통과
 - **자동화**: `tests/integration/test_stp_com.py::test_REQ_COM_007_heartbeat_interval` (`-m slow`)
 
-### TC-HMI-001-03·13, TC-HMI-002-03, TC-HMI-003-08, TC-HMI-004-07·11, TC-HMI-006-01, TC-HMI-006-11, TC-HMI-008-13, TC-CMD-001-08·09, TC-CMD-004-02 시연 점검
+### TC-HMI-001-03·13, TC-HMI-002-03, TC-HMI-003-08, TC-HMI-004-07·11·12, TC-HMI-006-01, TC-HMI-006-11, TC-HMI-008-13·15, TC-CMD-001-08·09, TC-CMD-004-02, TC-AI-001-04, TC-PERF-002-02 시연 점검
 
-1. `gateway/build/ugvc_gateway`를 빌드하고 `hmi/`에서 `npm install`을 한다.
+1. `gateway/build/ugvc_gateway`를 빌드하고 `hmi/`에서 `npm install`을 한다. DET는 Python `websockets` 패키지가 있어야 한다.
 2. 저장소 루트에서 세 번 실행한다:
 
 ```bash
@@ -713,8 +718,8 @@ NODE_PATH=$(npm root -g) node hmi/e2e/smoke.mjs --clock-skew 3000
 NODE_PATH=$(npm root -g) node hmi/e2e/smoke.mjs --clock-skew -5000
 ```
 
-3. 스크립트가 GW(빈 포트), vite(IF-04는 아무도 듣지 않는 빈 포트, DET는 띄우지 않음), chromium을 띄우고 11단계(GW 접속 → SIM 송신 → 시계 +3초 계단 변화 → 명령 확인·송신 → 결과 전 GW 재시작과 경고가 붙은 새 명령 → SIM 중지 → GW 중지 → GW 재시작 → SIM 다시 기동과 경로점 3개 → SIM 일시 정지 → GW 재시작)를 화면 속성(`data-level`, `data-stale`, `data-heading`, 경고의 `data-kind`·`data-state`, 경로점의 `data-order`·`data-current`, 경로 pane의 class), 지도 레이어 점 수(`__ugvcTrackPoints`), 정확한 문구, 배너 변화 기록, GW WebSocket 생성 횟수, GW 진단 기록의 `cmd sent` 줄로 확인한다. 3단계는 차량 LOST 경고 지연(3.23 측정 방법)을 출력한다. 페이지 오류가 하나라도 나거나, 단계 끝에 HMI가 형식 오류로 폐기한 IF-03 메시지(상태 패널 `discarded`)가 하나라도 있으면 실패한다(SIM이 1Hz로 보내는 `route`를 HMI가 알아듣는지도 여기서 드러난다).
-4. 합격: 세 번 모두 마지막 줄이 `PASS`이고, 실행 뒤 `ugvc_gateway`·`vite`·`ugvc_sim`(`python3 -m ugvc_sim`) 프로세스가 남지 않는다. 화면 캡처는 STR(05)에 붙인다.
+3. 스크립트가 GW(빈 포트), vite(IF-04는 처음에 아무도 듣지 않는 빈 포트), chromium을 띄우고 13단계(GW 접속 → DET 기동(그 IF-04 포트) → SIM 송신 → 시계 +3초 계단 변화 → 명령 확인·송신 → 결과 전 GW 재시작과 경고가 붙은 새 명령 → SIM 중지 → GW 중지 → GW 재시작 → SIM 다시 기동과 경로점 3개 → SIM 일시 정지 → GW 재시작 → DET 정지)를 화면 속성(`data-level`, `data-stale`, `data-heading`, 경고의 `data-kind`·`data-state`, 경로점의 `data-order`·`data-current`, 경로 pane의 class, 영상 패널의 `data-status`·`data-frame-id`·`data-box-count`·`data-with-result`), 지도 레이어 점 수(`__ugvcTrackPoints`), 정확한 문구, 배너 변화 기록, GW WebSocket 생성 횟수, GW 진단 기록의 `cmd sent` 줄로 확인한다. 1b단계는 탐지 지연 p50·p95(3.31)를, 3단계는 차량 LOST 경고 지연(3.23 측정 방법)을 출력한다. 페이지 오류가 하나라도 나거나, 단계 끝에 HMI가 형식 오류로 폐기한 IF-03 메시지(상태 패널 `discarded`)나 IF-04 영상 메시지(영상 패널 `video-discarded`)가 하나라도 있으면 실패한다(SIM이 1Hz로 보내는 `route`, GW가 중계한 `detection`, DET 영상을 HMI가 알아듣는지도 여기서 드러난다).
+4. 합격: 세 번 모두 마지막 줄이 `PASS`이고, 실행 뒤 `ugvc_gateway`·`vite`·`ugvc_sim`(`python3 -m ugvc_sim`)·`ugvc_det`(`python3 -m ugvc_det`) 프로세스가 남지 않는다. 화면 캡처는 STR(05)에 붙인다.
 
 ---
 
