@@ -1,12 +1,14 @@
 // HMI 상태 갱신·신선도 (순수 함수). describe 없음: it 제목이 STP의 시험 이름이다.
 import { expect, it } from "vitest";
-import type { Flag, If03Message } from "../src/if03/messages";
+import { parseIf03, type Flag, type If03Message } from "../src/if03/messages";
 import {
   FRESHNESS_LIMIT_MS, NO_FIX_GAP_SAMPLES, RESYNC_AFTER_MS, TRACK_MAX_POINTS, TRACK_TRIM_POINTS, apply, connectionLost,
-  connectionOpened, freshness, initialState, needsResync, receiveText, toLocalTime, type HmiState,
+  connectionOpened, freshness, initialState, needsResync, receiveMessage, toLocalTime, type HmiState,
 } from "../src/state/hmiState";
 
 const GPS: Flag[] = ["GPS_VALID"];
+/** 받은 텍스트 하나: 컨트롤러와 같은 경로(parseIf03 → receiveMessage) */
+const receiveText = (s: HmiState, text: string, at: number) => receiveMessage(s, parseIf03(text), at);
 const telemetry = (seq: number, lat: number, lon: number, flags: Flag[] = GPS, ts = 1000): If03Message => ({
   type: "telemetry",
   ts,

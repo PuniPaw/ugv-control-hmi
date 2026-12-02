@@ -1,43 +1,58 @@
-// HMI 동작의 한 곳: 연결(GwConnection) + 상태(hmiState) + 주기 판정(tick) + 화면 판정(present).
+// HMI 동작의 한 곳: 연결(IF-03 GW, IF-04 영상) + 상태(hmiState, video) + 주기 판정(tick, videoTick) + 화면 판정(present).
 // 시계·소켓·타이머는 주입받으므로, 늦음 → 기준선 재설정 → 새 기준선으로 FRESH까지의 순환을 가짜 시계로 시험한다.
 // 연결 이벤트를 상태에 어떻게 반영할지(열림/끊김/재설정)는 여기서 정한다: state/ 층은 전송 층을 모른다.
 // App.vue는 onChange로 받은 View를 그리기만 한다.
 
-import { GwConnection, type ConnEvent, type Deps } from "../net/gwConnection";
-import { commandText, type CommandSpec } from "../if03/messages";
+import { WsConnection, type ConnEvent, type Deps } from "../net/wsConnection";
+import { commandText, parseIf03, type CommandSpec } from "../if03/messages";
 import { acknowledge, alertConditions, alertRows, emptyAlerts, reconcile, type AlertList, type AlertRow } from "../state/alerts";
 import { cancelDraft, commandSent, draftCommand } from "../state/commands";
 import {
-  connectionLost, connectionOpened, initialState, needsResync, receiveText, resyncStarted, type HmiState,
+  connectionLost, connectionOpened, initialState, needsResync, receiveMessage, resyncStarted, type HmiState,
 } from "../state/hmiState";
-import { commandBlock, present, type ConnView, type Presented } from "../state/view";
+import type { LatencyView, VideoView } from "../state/video";
+import { commandBlock, present, type Clocks, type ConnView, type Presented } from "../state/view";
+import { VideoFeed, idleFeedView, type VideoDeps } from "./videoFeed";
 
-export interface ControllerDeps extends Deps {
-  now(): number; // HMI 벽시계 (ms): 메시지 수신 시각, 신선도
-  monotonic(): number; // 단조 시계 (ms): 재접속 카운트다운, 명령 결과 대기 경과
+export type { VideoDeps } from "./videoFeed";
+
+export interface ControllerDeps<I = unknown> extends Deps {
+  now(): number; // HMI 벽시계 (ms): 메시지 수신 시각, 신선도, 신규 표적 창, 영상 지연 값(표시한 시각 − capture_ts)
+  monotonic(): number; // 단조 시계 (ms): 재접속 카운트다운, 명령 결과 대기 경과, 영상 경과 판정(보류·수신 없음·지연 창)
   newReqId(): string; // 명령마다 유일한 req_id (ICD 7.2). 보낼 때마다 새로 발급
+  video?: VideoDeps<I>; // 없으면 IF-04에 접속하지 않는다
 }
 
-export type View = { state: HmiState; conn: ConnView; alerts: AlertRow[] } & Presented;
+export type View<I = unknown> = {
+  state: HmiState;
+  conn: ConnView;
+  alerts: AlertRow[];
+  video: VideoView<I>;
+  latency: LatencyView;
+} & Presented;
 
-export class HmiController {
+export class HmiController<I = unknown> {
   private state: HmiState = initialState();
   private conn: ConnView = { state: "CONNECTING", cause: "first" };
   // 경고는 이력이 있다(확인, 해제됨): 화면을 판정할 때마다 지금 조건으로 맞춘다 (REQ-HMI-003·004, state/alerts.ts)
   private alerts: AlertList = emptyAlerts();
-  private readonly connection: GwConnection;
+  // 영상 경로 (app/videoFeed.ts). IF-03 detection을 넘겨준다. 이미지 핸들을 가지므로 HmiState와 따로 둔다
+  private readonly feed: VideoFeed<I> | null;
+  private readonly connection: WsConnection;
 
   constructor(
     url: string,
-    private readonly deps: ControllerDeps,
-    private readonly onChange: (v: View) => void,
+    private readonly deps: ControllerDeps<I>,
+    private readonly onChange: (v: View<I>) => void,
     private readonly log: (msg: string) => void = () => {},
   ) {
-    this.connection = new GwConnection(
+    this.connection = new WsConnection(
       url,
-      { onText: (t) => this.onText(t), onState: (ev) => this.onState(ev) },
+      { onMessage: (d) => typeof d === "string" && this.onText(d), onState: (ev) => this.onState(ev) },
       deps,
     );
+    const video = deps.video;
+    this.feed = video ? new VideoFeed({ ...deps, video, clocks: () => this.clocks() }, () => this.onChange(this.view()), log) : null;
   }
 
   /**
@@ -45,19 +60,34 @@ export class HmiController {
    * 상태가 바뀔 때마다(메시지, 연결 이벤트, 명령)와 tick(250ms)마다 불리므로, 조건이 생긴 뒤 경고가 화면에
    * 반영되기까지는 메시지로 바뀌는 조건이면 즉시, 시간으로 바뀌는 조건(신선도)이면 250ms 안이다
    */
-  view(): View {
-    const clocks = { wall: this.deps.now(), mono: this.deps.monotonic() };
+  view(): View<I> {
+    const clocks = this.clocks();
     const p = present(this.state, this.conn, clocks);
-    this.alerts = reconcile(this.alerts, alertConditions(this.state, this.conn, p.fresh));
-    return { state: this.state, conn: this.conn, alerts: alertRows(this.alerts), ...p };
+    this.alerts = reconcile(this.alerts, alertConditions(this.state, this.conn, p.fresh, clocks.wall));
+    const v = this.feed?.view(clocks) ?? idleFeedView;
+    return { state: this.state, conn: this.conn, alerts: alertRows(this.alerts), ...v, ...p };
   }
 
   start(): void {
     this.connection.start();
+    this.feed?.start();
   }
 
   stop(): void {
     this.connection.stop();
+    this.feed?.stop();
+  }
+
+  /**
+   * 영상 보류 기한 판정 (App.vue가 50ms마다 부른다, ICD 8.3 "50ms 이하 간격"). 표시할 프레임이 생길 때만 화면을 다시 낸다.
+   * "영상 수신 없음"(1.0s)은 시간으로만 바뀌므로 tick(250ms)의 화면 판정이 반영한다
+   */
+  videoTick(): void {
+    this.feed?.tick();
+  }
+
+  private clocks(): Clocks {
+    return { wall: this.deps.now(), mono: this.deps.monotonic() };
   }
 
   /** 주기 판정 (App.vue가 250ms마다 부른다): 늦음이 이어지면 기준선 재설정 (ICD 7장). 화면도 다시 판정 */
@@ -101,8 +131,12 @@ export class HmiController {
     this.onChange(this.view());
   }
 
+  /** IF-03 텍스트 하나: 형식이 틀리면 폐기·계수(REQ-HMI-007). detection은 영상 매칭에도 넣는다(ICD 8.3) */
   private onText(text: string): void {
-    this.state = receiveText(this.state, text, this.deps.now());
+    const at = this.deps.now();
+    const m = parseIf03(text);
+    this.state = receiveMessage(this.state, m, at);
+    if (m?.type === "detection") this.feed?.detection(m.data);
     this.onChange(this.view());
   }
 

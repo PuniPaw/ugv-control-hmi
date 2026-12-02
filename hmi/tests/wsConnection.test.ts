@@ -1,8 +1,8 @@
-// IF-03 재접속 상태 기계 (가짜 소켓·가짜 타이머). describe 없음: it 제목이 STP의 시험 이름이다.
+// WebSocket 재접속 상태 기계 (IF-03·IF-04 공용) (가짜 소켓·가짜 타이머). describe 없음: it 제목이 STP의 시험 이름이다.
 import { expect, it } from "vitest";
 import {
-  CONNECT_TIMEOUT_MS, GwConnection, IDLE_TIMEOUT_MS, defaultGwUrl, type ConnEvent,
-} from "../src/net/gwConnection";
+  CONNECT_TIMEOUT_MS, WsConnection, IDLE_TIMEOUT_MS, defaultGwUrl, defaultVideoUrl, type ConnEvent,
+} from "../src/net/wsConnection";
 import { FakeSocket } from "./fakeSocket";
 
 interface Timer { fn: () => void; ms: number; cleared: boolean; fired: boolean }
@@ -12,12 +12,12 @@ function harness(opts: { throwOn?: number[] } = {}) {
   const timers: Timer[] = [];
   const states: Array<[ConnEvent["state"], number | undefined, string | undefined]> = [];
   const events: ConnEvent[] = [];
-  const texts: string[] = [];
+  const texts: unknown[] = [];
   let opens = 0;
-  const conn = new GwConnection(
+  const conn = new WsConnection(
     "ws://gw/ws",
     {
-      onText: (t) => texts.push(t),
+      onMessage: (d) => texts.push(d),
       onState: (ev) => {
         events.push(ev);
         states.push(ev.state === "WAITING_RETRY" ? [ev.state, ev.retryInMs, ev.reason] : [ev.state, undefined, undefined]);
@@ -147,13 +147,15 @@ it("REQ_HMI_006 resync() reconnects at once without counting a failure", () => {
   expect(h.pending()).toEqual([]);
 });
 
-it("REQ_HMI_007 passes text frames through and ignores binary", () => {
+it("REQ_HMI_008 passes text and binary messages through unchanged for the boundary parser", () => {
+  // IF-04는 텍스트 메시지를 폐기로 세야 하므로(ICD 8.2 규칙 1) 연결은 걸러 내지 않는다. 구분은 호출자의 경계에서
   const h = harness();
   h.conn.start();
   h.last().open();
+  const bin = new ArrayBuffer(4);
   h.last().deliver('{"type":"stats"}');
-  h.last().deliver(new ArrayBuffer(4));
-  expect(h.texts).toEqual(['{"type":"stats"}']);
+  h.last().deliver(bin);
+  expect(h.texts).toEqual(['{"type":"stats"}', bin]);
 });
 
 it("REQ_HMI_006 stop() closes the socket, stops all events and schedules no retry", () => {
@@ -185,6 +187,13 @@ it("REQ_HMI_006 default URL follows the page host, override wins", () => {
   expect(defaultGwUrl("10.0.0.5")).toBe("ws://10.0.0.5:8080/ws");
   expect(defaultGwUrl("", undefined)).toBe("ws://127.0.0.1:8080/ws");
   expect(defaultGwUrl("x", "ws://gw:9000/ws")).toBe("ws://gw:9000/ws");
+});
+
+it("REQ_HMI_008 default video URL is the page host on port 8081 path /video, override wins", () => {
+  // ICD 8.1: ws://<DET>:8081/video
+  expect(defaultVideoUrl("10.0.0.5")).toBe("ws://10.0.0.5:8081/video");
+  expect(defaultVideoUrl("")).toBe("ws://127.0.0.1:8081/video");
+  expect(defaultVideoUrl("x", "ws://det:9001/video")).toBe("ws://det:9001/video");
 });
 
 it("REQ_CMD_001 send() writes only to an open socket and never queues or resends", () => {
