@@ -4,10 +4,8 @@ import { expect, it } from "vitest";
 import type { DetectedObject, DetectionData } from "../src/if03/messages";
 import { parseIf03 } from "../src/if03/messages";
 import { parseFrame } from "../src/if04/frame";
-import {
-  detectionReceived, frameArrived, frameDecoded, imagesOf, initialVideo, latencyView, videoClosed, videoOpened, videoTick,
-  videoView, type VideoState,
-} from "../src/state/video";
+import * as V from "../src/state/video";
+import { frameArrived, imagesOf, initialVideo, videoClosed, type VideoState } from "../src/state/video";
 
 const HOLD = 500; // ICD 8.3 최대 보류
 const NO_VIDEO = 1000; // ICD 8.3 영상 수신 없음
@@ -32,6 +30,14 @@ const det = (frame_id: number, capture_ts: number, objects: DetectedObject[] = [
 });
 
 type S = VideoState<string>;
+// 시각 하나로 두 시계를 같이 준다 (벽시계와 단조 시계가 다른 경우는 따로 시험한다)
+const T = (t: number) => ({ wall: t, mono: t });
+const videoOpened = (s: S, t: number) => V.videoOpened(s, T(t));
+const frameDecoded = (s: S, order: number, image: string | null, t: number) => V.frameDecoded(s, order, image, T(t)).state;
+const detectionReceived = (s: S, d: DetectionData, t: number) => V.detectionReceived(s, d, T(t));
+const videoTick = (s: S, t: number) => V.videoTick(s, T(t));
+const videoView = (s: S, t: number) => V.videoView(s, T(t));
+const latencyView = (s: S, t: number) => V.latencyView(s, T(t));
 const opened = (at = 0): S => videoOpened(initialVideo<string>(), at);
 /** 도착만 (디코드 시작). 디코드할 order를 돌려준다 */
 function arrive(s: S, id: number, ts: number): [S, number] {
@@ -205,20 +211,63 @@ it("REQ_AI_002 when several held frames pass the deadline only the latest is sho
   expect(latencyView(s, 600).noResult).toBe(1); // 버린 1은 결과 없이 표시한 수에 넣지 않는다
 });
 
-it("REQ_AI_002 the result list keeps 32, held frames 8 and decoding frames 2, dropping the earliest", () => {
+it("REQ_AI_002 the result list keeps 32 and held frames 8, dropping the earliest", () => {
   let s = opened(0);
   for (let i = 0; i < 33; i++) s = detectionReceived(s, det(100 + i, 100 + i), i);
   expect(s.detections.map((d) => d.frame_id)).toEqual(Array.from({ length: 32 }, (_, i) => 101 + i)); // 가장 먼저 받은 100을 버림
   for (let i = 0; i < 9; i++) s = receive(s, i, i, 10 + i);
   expect(heldIds(s)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]); // 순서상 가장 앞인 0을 버림
-  const [a, o1] = arrive(s, 50, 50);
-  const [b, o2] = arrive(a, 51, 51);
-  const [c, o3] = arrive(b, 52, 52);
-  expect(c.decoding.map((d) => d.frameId)).toEqual([51, 52]);
-  expect(frameDecoded(c, o1, "img50", 30)).toBe(c); // 버린 디코드의 결과는 무시
-  s = frameDecoded(frameDecoded(c, o2, "img51", 30), o3, "img52", 31);
-  expect(heldIds(s)).toEqual([3, 4, 5, 6, 7, 8, 51, 52]);
   expect(videoView(s, 31).discarded).toBe(0);
+});
+
+it("REQ_AI_002 with two decodes in flight a new frame waits as the only latest one and starts when a decode ends", () => {
+  // ICD 8.3 (v0.21): 디코드 중 2개면 새 디코드를 시작하지 않고 디코드 대기는 가장 최근 1개. 시작한 디코드는 버리지 않는다
+  let s = opened(0);
+  const starts: number[] = [];
+  const arriveStep = (id: number) => {
+    const r = frameArrived(s, frameBytes(id, id));
+    s = r.state;
+    if (r.decode) starts.push(r.decode.order);
+    return r.decode;
+  };
+  const o50 = arriveStep(50)!.order;
+  const o51 = arriveStep(51)!.order;
+  expect(arriveStep(52)).toBeNull(); // 디코드 중 2개: 대기
+  expect(arriveStep(53)).toBeNull(); // 52는 버림(디코드하지 않음), 53이 대기
+  expect(s.decoding.map((d) => d.frameId)).toEqual([50, 51]);
+  expect(starts.length).toBe(2);
+  // 대기가 있을 때 연결이 닫히면 대기도 버리고, 늦게 끝난 디코드는 아무것도 시작하지 않는다
+  const closed = videoClosed(s);
+  expect(closed.waiting).toBeNull();
+  expect(V.frameDecoded(closed, o50, "late", T(300))).toEqual({ state: closed, decode: null });
+  let r = V.frameDecoded(s, o50, "img50", T(300)); // 하나 끝남 → 대기 53 시작
+  expect(r.decode).not.toBeNull();
+  const o53 = r.decode!.order;
+  s = r.state;
+  expect(s.decoding.map((d) => d.frameId)).toEqual([51, 53]);
+  expect(s.waiting).toBeNull();
+  r = V.frameDecoded(s, o51, null, T(400)); // 실패해도 자리가 난다 (대기가 없으니 시작할 것은 없음)
+  expect(r.decode).toBeNull();
+  s = V.frameDecoded(r.state, o53, "img53", T(500)).state;
+  expect(heldIds(s)).toEqual([50, 53]);
+  expect(videoView(s, 500).discarded).toBe(1); // 디코드 실패 51만. 대기에서 버린 52는 세지 않는다
+});
+
+it("REQ_AI_002 the hold deadline and no-video follow the monotonic clock, while latency uses the wall clock", () => {
+  // 벽시계가 뒤로 1시간 보정되어도 기한·영상 수신 없음은 경과 시간(단조 시계)으로 판정한다
+  let s = V.videoOpened(initialVideo<string>(), { wall: 5_000_000, mono: 0 });
+  const r = frameArrived(s, frameBytes(1, 4_999_900));
+  s = V.frameDecoded(r.state, r.decode!.order, "img1", { wall: 5_000_000, mono: 100 }).state;
+  s = V.videoTick(s, { wall: 5_000_000 - 3_600_000, mono: 100 + HOLD });
+  expect(V.videoView(s, { wall: 0, mono: 100 + HOLD }).frame?.frameId).toBe(1);
+  expect(V.videoView(s, { wall: 9e12, mono: 100 + NO_VIDEO }).status).toBe("OK");
+  expect(V.videoView(s, { wall: 0, mono: 100 + NO_VIDEO + 1 }).status).toBe("NO_VIDEO");
+  // 지연 표본 = 표시한 벽시계 − capture_ts
+  let t = V.detectionReceived(initialVideo<string>(), det(2, 4_999_900), { wall: 5_000_000, mono: 0 });
+  t = V.videoOpened(t, { wall: 5_000_000, mono: 0 });
+  const r2 = frameArrived(t, frameBytes(2, 4_999_900));
+  t = V.frameDecoded(r2.state, r2.decode!.order, "img2", { wall: 5_000_040, mono: 7 }).state;
+  expect(V.latencyView(t, { wall: 0, mono: 7 })).toMatchObject({ p50: 140, samples: 1 });
 });
 
 it("REQ_AI_002 frames of a new connection come after the shown frame of the previous one", () => {

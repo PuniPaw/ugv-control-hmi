@@ -29,8 +29,9 @@ function draw() {
   }
 }
 
-// 프레임이 바뀔 때만 그린다 (같은 프레임으로 화면만 다시 판정되면 그리지 않음). 캔버스가 생긴 직후에도 그린다
-watch(() => [props.view.frame, canvas.value], draw, { flush: "post" });
+// 표시한 프레임이 바뀔 때만 그린다: 화면 판정(IF-03 메시지, tick)마다 view.frame 객체는 새로 만들어지지만 프레임마다
+// 이미지가 다르므로 이미지 정체성으로 본다(박스는 그 프레임을 표시할 때 정해져 바뀌지 않는다). 캔버스가 생긴 직후에도 그린다
+watch(() => [props.view.frame?.image, canvas.value], draw, { flush: "post" });
 </script>
 
 <template>

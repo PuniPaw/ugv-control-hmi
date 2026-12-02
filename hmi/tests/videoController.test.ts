@@ -25,34 +25,53 @@ const detectorLink = (state: string) =>
 
 interface Img { id: string }
 const flush = () => new Promise((r) => setTimeout(r, 0));
+interface Timer { fn: () => void; ms: number; done: boolean; url: string }
 
+/**
+ * 두 연결(GW·영상)이 같은 setTimer를 쓰므로 타이머마다 어느 연결이 걸었는지 적는다(등록 순서에 기대지 않음).
+ * 연결이 타이머를 거는 때는 소켓을 연 직후와 소켓 사건·타이머 발화 처리 중뿐이므로, 그때의 연결을 current로 둔다
+ */
 function harness() {
-  let wall = 1_000_000;
+  let wall = 1_000_000; // 벽시계 (시험마다 단조 시계와 따로 움직일 수 있다)
+  let mono = 0;
+  let current = "";
   const sockets: Record<string, FakeSocket[]> = { [GW_URL]: [], [VIDEO_URL]: [] };
-  const timers: Array<{ fn: () => void; ms: number; done: boolean }> = [];
-  const decodes: Array<{ bytes: number[]; ok: (img: Img) => void; fail: () => void }> = [];
+  const timers: Timer[] = [];
+  const decodes: Array<{ bytes: number[]; startedAt: number; ok: (img: Img) => void; fail: () => void; settled: boolean }> = [];
   const released: string[] = [];
   let last: View<Img> | null = null;
   const c = new HmiController<Img>(
     GW_URL,
     {
       now: () => wall,
-      monotonic: () => wall,
+      monotonic: () => mono,
       newReqId: () => "r",
       openSocket: (url) => {
+        current = url;
         const s = new FakeSocket();
+        const tag = <A extends unknown[]>(f: (...a: A) => void) => (...a: A) => {
+          current = url;
+          f(...a);
+        };
+        s.open = tag(s.open.bind(s));
+        s.drop = tag(s.drop.bind(s));
+        s.deliver = tag(s.deliver.bind(s));
         sockets[url]!.push(s);
         return s;
       },
       setTimer: (fn, ms) => {
-        const t = { fn, ms, done: false };
+        const t: Timer = { fn, ms, done: false, url: current };
         timers.push(t);
         return t;
       },
-      clearTimer: (h) => ((h as { done: boolean }).done = true),
+      clearTimer: (h) => ((h as Timer).done = true),
       video: {
         url: VIDEO_URL,
-        decode: (jpeg) => new Promise<Img>((ok, fail) => decodes.push({ bytes: [...jpeg], ok, fail: () => fail(new Error("decode")) })),
+        decode: (jpeg) =>
+          new Promise<Img>((ok, fail) => {
+            const d = { bytes: [...jpeg], startedAt: mono, settled: false, ok: (img: Img) => ((d.settled = true), ok(img)), fail: () => ((d.settled = true), fail(new Error("decode"))) };
+            decodes.push(d);
+          }),
         release: (img) => released.push(img.id),
       },
     },
@@ -60,13 +79,27 @@ function harness() {
   );
   const video = () => sockets[VIDEO_URL]!.at(-1)!;
   const gw = () => sockets[GW_URL]!.at(-1)!;
+  /** 그 연결이 건 타이머 중 아직 살아 있는 것 (연결마다 한 번에 하나) */
+  const pending = (url: string) => {
+    const live = timers.filter((t) => !t.done && t.url === url);
+    expect(live.length).toBe(1);
+    return live[0]!;
+  };
   return {
-    c, sockets, timers, decodes, released, video, gw,
+    c, sockets, timers, decodes, released, video, gw, pending,
+    fire: (t: Timer) => {
+      current = t.url;
+      t.done = true;
+      t.fn();
+    },
     view: () => last ?? c.view(),
-    advance: (ms: number) => (wall += ms),
+    advance: (ms: number) => {
+      wall += ms;
+      mono += ms;
+    },
+    stepWall: (ms: number) => (wall += ms),
     wall: () => wall,
-    /** 영상 소켓에 걸린 타이머 중 아직 살아 있는 마지막 것 (재접속 대기 등) */
-    pendingTimer: () => timers.filter((t) => !t.done).at(-1)!,
+    mono: () => mono,
   };
 }
 
@@ -79,9 +112,9 @@ it("REQ_HMI_008 the video connection shows disconnected and reconnects 1s, 2s, 4
   for (let i = 0; i < 5; i++) {
     h.video().drop(1006); // DET가 닫음 (close code 무관)
     expect(h.view().video).toMatchObject({ status: "DISCONNECTED", text: "영상 연결 끊김" });
-    const t = h.pendingTimer();
+    const t = h.pending(VIDEO_URL);
     delays.push(t.ms);
-    t.fn();
+    h.fire(t);
   }
   expect(delays).toEqual([1000, 2000, 4000, 5000, 5000]);
   expect(h.sockets[VIDEO_URL]!.length).toBe(6);
@@ -95,17 +128,17 @@ it("REQ_HMI_008 the video connection shows disconnected and reconnects 1s, 2s, 4
 it("REQ_HMI_008 a video connection that does not open in 5s or receives nothing for 4s is closed and retried", () => {
   const h = harness();
   h.c.start();
-  h.gw().open(); // IF-03 접속 제한 타이머는 무수신 제한으로 바뀐다: 남은 5초 타이머는 영상 것
-  const connect = h.timers.filter((t) => t.ms === 5000 && !t.done);
-  expect(connect.length).toBe(1);
-  connect[0]!.fn(); // 5초 안에 열리지 않음
+  const connect = h.pending(VIDEO_URL);
+  expect(connect.ms).toBe(5000);
+  h.fire(connect); // 5초 안에 열리지 않음
   expect(h.sockets[VIDEO_URL]![0]!.closed).toBe(true);
   expect(h.view().video.status).toBe("DISCONNECTED");
-  h.pendingTimer().fn();
+  h.fire(h.pending(VIDEO_URL));
   h.video().open();
-  h.video().deliver(frameBytes(1, 1)); // 받을 때마다 다시 잰다: 가장 최근에 건 4초 타이머가 영상 것
-  const idle = h.timers.filter((t) => t.ms === 4000 && !t.done).at(-1)!;
-  idle.fn(); // 4초 동안 아무것도 받지 못함
+  h.video().deliver(frameBytes(1, 1)); // 받을 때마다 다시 잰다
+  const idle = h.pending(VIDEO_URL);
+  expect(idle.ms).toBe(4000);
+  h.fire(idle); // 4초 동안 아무것도 받지 못함
   expect(h.video().closed).toBe(true);
   expect(h.gw().closed).toBe(false);
   expect(h.view().video.status).toBe("DISCONNECTED");
@@ -161,7 +194,7 @@ it("REQ_HMI_008 decode failures and malformed video messages are counted apart f
   h.gw().deliver("not IF-03");
   expect(h.view().video.discarded).toBe(3);
   expect(h.view().discarded).toBe(1);
-  h.advance(1001); // 유효한 프레임 없이 연결 뒤 1.0초 넘음
+  h.advance(1001); // 유효한 프레임 없이 연결 뒤 1.0초 넘음 (단조 시계)
   h.c.tick();
   expect(h.view().video.status).toBe("NO_VIDEO");
 });
@@ -170,19 +203,101 @@ it("REQ_HMI_008 images are released once dropped, replaced or decoded after the 
   const h = harness();
   h.c.start();
   h.video().open();
+  h.gw().open();
   for (const id of [1, 2]) h.video().deliver(frameBytes(id, id));
   h.decodes[0]!.ok({ id: "f1" });
   h.decodes[1]!.ok({ id: "f2" });
   await flush();
-  h.gw().open();
   h.gw().deliver(detectionText(2, 2)); // 2 표시 → 앞의 1은 버림
   expect(h.released).toEqual(["f1"]);
-  h.video().deliver(frameBytes(3, 3));
-  h.video().drop(1006); // 디코드 중에 닫힘
-  h.decodes[2]!.ok({ id: "f3" });
+  h.gw().deliver(detectionText(4, 4));
+  h.video().deliver(frameBytes(4, 4));
+  h.decodes[2]!.ok({ id: "f4" });
   await flush();
-  expect(h.released).toEqual(["f1", "f3"]); // 늦게 끝난 디코드 결과도 해제, 화면의 f2는 남는다
-  expect(h.view().video).toMatchObject({ status: "DISCONNECTED", stale: true, frame: { image: { id: "f2" } } });
+  expect(h.view().video.frame?.image).toEqual({ id: "f4" });
+  expect(h.released).toEqual(["f1", "f2"]); // 화면의 프레임이 다음 프레임으로 바뀜
+  h.video().deliver(frameBytes(5, 5));
+  h.video().drop(1006); // 디코드 중에 닫힘
+  h.decodes[3]!.ok({ id: "f5" });
+  await flush();
+  expect(h.released).toEqual(["f1", "f2", "f5"]); // 늦게 끝난 디코드 결과도 해제, 화면의 f4는 흐리게 남는다
+  expect(h.view().video).toMatchObject({ status: "DISCONNECTED", stale: true, frame: { image: { id: "f4" } } });
+  h.fire(h.pending(VIDEO_URL));
+  h.video().open();
+  h.video().deliver(frameBytes(6, 6));
+  h.c.stop(); // 화면의 마지막 프레임도 해제, 진행 중이던 디코드는 끝나는 대로 해제
+  expect(h.released).toEqual(["f1", "f2", "f5", "f4"]);
+  h.decodes[4]!.ok({ id: "f6" });
+  await flush();
+  expect(h.released).toEqual(["f1", "f2", "f5", "f4", "f6"]);
+  expect(h.c.view().video.frame).toBeNull();
+});
+
+/**
+ * 10fps 프레임과 50ms videoTick, 디코드마다 decodeMs 뒤 끝나는 5초를 가짜 시계로 돌린다(사건 순서대로).
+ * 결과(IF-03)는 보내지 않는다: 모든 프레임은 기한 뒤 박스 없이 표시된다
+ */
+async function slowDecodeRun(decodeMs: number) {
+  const h = harness();
+  h.c.start();
+  h.video().open();
+  const start = h.mono();
+  let maxInFlight = 0;
+  const shown = new Set<number>();
+  const statuses = new Set<string>();
+  let nextFrame = start;
+  let nextTick = start;
+  let id = 0;
+  while (h.mono() - start < 5000) {
+    const due = h.decodes.filter((d) => !d.settled).map((d) => d.startedAt + decodeMs);
+    const t = Math.min(nextFrame, nextTick, ...due);
+    h.advance(t - h.mono());
+    for (const d of h.decodes) if (!d.settled && d.startedAt + decodeMs <= h.mono()) d.ok({ id: `f${h.decodes.indexOf(d)}` });
+    await flush();
+    if (nextFrame <= h.mono()) {
+      h.video().deliver(frameBytes(++id, 1_000 + id));
+      nextFrame += 100;
+    }
+    if (nextTick <= h.mono()) {
+      h.c.videoTick();
+      h.c.tick();
+      nextTick += 50;
+      const v = h.view().video;
+      if (v.frame) shown.add(v.frame.frameId);
+      if (h.mono() - start >= 2000) statuses.add(v.status); // 처음 디코드가 끝나기 전 구간은 빼고
+    }
+    maxInFlight = Math.max(maxInFlight, h.decodes.filter((d) => !d.settled).length);
+  }
+  return { shown: [...shown], statuses: [...statuses], maxInFlight };
+}
+
+it("REQ_AI_002 frames keep showing when a decode takes longer than the frame interval", async () => {
+  // PR #75 1차 리뷰 재현: 디코드 한 번이 프레임 간격의 2배(200ms)를 넘으면 한 장도 표시되지 않았다 (ICD v0.21 8.3)
+  for (const decodeMs of [50, 150, 201, 250, 1000]) {
+    const r = await slowDecodeRun(decodeMs);
+    expect(r.maxInFlight, `D=${decodeMs}`).toBeLessThanOrEqual(2); // 실제 진행 중인 디코드도 2개까지
+    expect(r.statuses, `D=${decodeMs}`).toEqual(["OK"]);
+    // 표시는 디코드 끝 + 보류 0.5s. 디코드 2개를 겹쳐 돌리므로 표시 간격은 max(프레임 간격 100ms, D / 2)
+    const expected = Math.floor((5000 - 500 - decodeMs) / Math.max(100, decodeMs / 2));
+    expect(r.shown.length, `D=${decodeMs}`).toBeGreaterThanOrEqual(expected - 2);
+    const sorted = [...r.shown].sort((a, b) => a - b);
+    expect(r.shown, `D=${decodeMs} 화면은 순서를 거꾸로 가지 않는다`).toEqual(sorted);
+  }
+});
+
+it("REQ_AI_002 the hold deadline in the controller follows the monotonic clock when the wall clock steps back", async () => {
+  const h = harness();
+  h.c.start();
+  h.video().open();
+  h.video().deliver(frameBytes(1, 1));
+  h.decodes[0]!.ok({ id: "f1" });
+  await flush();
+  h.stepWall(-3_600_000); // HMI PC 시계가 1시간 뒤로 보정됨
+  for (let i = 0; i < 10; i++) {
+    h.advance(50);
+    h.c.videoTick();
+  }
+  expect(h.view().video.frame?.frameId).toBe(1); // 경과 0.5s(단조 시계)에 표시
 });
 
 it("REQ_HMI_004 detector link alerts and a new target advisory come through the controller and the target clears by tick", () => {

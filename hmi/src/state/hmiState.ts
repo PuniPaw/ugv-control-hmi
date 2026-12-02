@@ -1,4 +1,4 @@
-// HMI가 화면에 그리는 상태 (순수 함수, 시각은 인자). 받은 텍스트는 receiveText()로 반영한다.
+// HMI가 화면에 그리는 상태 (순수 함수, 시각은 인자). 받은 메시지는 parseIf03() 결과를 receiveMessage()로 반영한다.
 // 연결 이벤트를 어느 함수로 반영할지는 app/hmiController.ts가 정한다: 열림 connectionOpened(),
 // IF-03 연결 끊김 connectionLost(), 기준선 재설정 resyncStarted(). 이 층은 전송 층(net/)을 모른다.
 
@@ -208,10 +208,6 @@ export function receiveMessage(s: HmiState, m: If03Message | null, receivedAt: n
   return m === null ? { ...s, discarded: s.discarded + 1 } : apply(s, m, receivedAt);
 }
 
-/** 받은 텍스트 하나 (receiveMessage + parseIf03) */
-export function receiveText(s: HmiState, text: string, receivedAt: number): HmiState {
-  return receiveMessage(s, parseIf03(text), receivedAt);
-}
 
 export type Freshness = "WAITING" | "FRESH" | "STALE";
 

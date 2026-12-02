@@ -10,18 +10,11 @@ import { cancelDraft, commandSent, draftCommand } from "../state/commands";
 import {
   connectionLost, connectionOpened, initialState, needsResync, receiveMessage, resyncStarted, type HmiState,
 } from "../state/hmiState";
-import {
-  detectionReceived, frameArrived, frameDecoded, imagesOf, initialVideo, latencyView, videoClosed, videoOpened, videoTick,
-  videoView, type LatencyView, type VideoState, type VideoView,
-} from "../state/video";
-import { commandBlock, present, type ConnView, type Presented } from "../state/view";
+import { initialVideo, latencyView, videoView, type LatencyView, type VideoView } from "../state/video";
+import { commandBlock, present, type Clocks, type ConnView, type Presented } from "../state/view";
+import { VideoFeed, type VideoDeps } from "./videoFeed";
 
-/** IF-04 영상 (ICD 8장). 디코드와 이미지 해제는 주입한다: 브라우저는 createImageBitmap·close, 시험은 가짜 */
-export interface VideoDeps<I> {
-  url: string;
-  decode(jpeg: Uint8Array<ArrayBuffer>): Promise<I>; // 실패하면 reject (ICD 8.2 규칙 4)
-  release(image: I): void; // 상태에서 빠진 이미지 (버림, 다음 프레임 표시, 버린 프레임의 늦은 디코드 결과)
-}
+export type { VideoDeps } from "./videoFeed";
 
 export interface ControllerDeps<I = unknown> extends Deps {
   now(): number; // HMI 벽시계 (ms): 메시지 수신 시각, 신선도, 영상 받은 시각·표시 시각(지연 표본)
@@ -38,15 +31,17 @@ export type View<I = unknown> = {
   latency: LatencyView;
 } & Presented;
 
+/** IF-04를 쓰지 않는 컨트롤러(deps.video 없음)의 영상 화면: 접속 중, 프레임·표본 없음 */
+const NO_VIDEO = { video: videoView(initialVideo<never>(), { wall: 0, mono: 0 }), latency: latencyView(initialVideo<never>(), { wall: 0, mono: 0 }) };
+
 export class HmiController<I = unknown> {
   private state: HmiState = initialState();
   private conn: ConnView = { state: "CONNECTING", cause: "first" };
   // 경고는 이력이 있다(확인, 해제됨): 화면을 판정할 때마다 지금 조건으로 맞춘다 (REQ-HMI-003·004, state/alerts.ts)
   private alerts: AlertList = emptyAlerts();
-  // 영상 매칭·표시 상태 (state/video.ts). IF-03 detection과 IF-04 프레임이 함께 입력이다. 이미지 핸들을 가지므로 HmiState와 따로 둔다
-  private video: VideoState<I> = initialVideo();
+  // 영상 경로 (app/videoFeed.ts). IF-03 detection을 넘겨준다. 이미지 핸들을 가지므로 HmiState와 따로 둔다
+  private readonly feed: VideoFeed<I> | null;
   private readonly connection: WsConnection;
-  private readonly videoConnection: WsConnection | null;
 
   constructor(
     url: string,
@@ -59,9 +54,8 @@ export class HmiController<I = unknown> {
       { onMessage: (d) => typeof d === "string" && this.onText(d), onState: (ev) => this.onState(ev) },
       deps,
     );
-    this.videoConnection = deps.video
-      ? new WsConnection(deps.video.url, { onMessage: (d) => this.onVideoData(d), onState: (ev) => this.onVideoState(ev) }, deps)
-      : null;
+    const video = deps.video;
+    this.feed = video ? new VideoFeed({ ...deps, video, clocks: () => this.clocks() }, () => this.onChange(this.view()), log) : null;
   }
 
   /**
@@ -70,24 +64,21 @@ export class HmiController<I = unknown> {
    * 반영되기까지는 메시지로 바뀌는 조건이면 즉시, 시간으로 바뀌는 조건(신선도)이면 250ms 안이다
    */
   view(): View<I> {
-    const clocks = { wall: this.deps.now(), mono: this.deps.monotonic() };
+    const clocks = this.clocks();
     const p = present(this.state, this.conn, clocks);
     this.alerts = reconcile(this.alerts, alertConditions(this.state, this.conn, p.fresh, clocks.wall));
-    return {
-      state: this.state, conn: this.conn, alerts: alertRows(this.alerts),
-      video: videoView(this.video, clocks.wall), latency: latencyView(this.video, clocks.wall), ...p,
-    };
+    const v = this.feed?.view(clocks) ?? NO_VIDEO;
+    return { state: this.state, conn: this.conn, alerts: alertRows(this.alerts), ...v, ...p };
   }
 
   start(): void {
     this.connection.start();
-    this.videoConnection?.start();
+    this.feed?.start();
   }
 
   stop(): void {
     this.connection.stop();
-    this.videoConnection?.stop();
-    this.setVideo(videoClosed(this.video)); // 디코드 중인 프레임의 늦은 결과는 무시되고 해제된다
+    this.feed?.stop();
   }
 
   /**
@@ -95,7 +86,11 @@ export class HmiController<I = unknown> {
    * "영상 수신 없음"(1.0s)은 시간으로만 바뀌므로 tick(250ms)의 화면 판정이 반영한다
    */
   videoTick(): void {
-    this.setVideo(videoTick(this.video, this.deps.now()));
+    this.feed?.tick();
+  }
+
+  private clocks(): Clocks {
+    return { wall: this.deps.now(), mono: this.deps.monotonic() };
   }
 
   /** 주기 판정 (App.vue가 250ms마다 부른다): 늦음이 이어지면 기준선 재설정 (ICD 7장). 화면도 다시 판정 */
@@ -144,50 +139,8 @@ export class HmiController<I = unknown> {
     const at = this.deps.now();
     const m = parseIf03(text);
     this.state = receiveMessage(this.state, m, at);
-    if (m?.type === "detection") this.setVideo(detectionReceived(this.video, m.data, at), undefined, false);
+    if (m?.type === "detection") this.feed?.detection(m.data);
     this.onChange(this.view());
-  }
-
-  /** IF-04 메시지 하나: 규칙 1~3을 통과하면 디코드를 시작한다. 끝나면(성공·실패) 그 시각으로 판정한다 (ICD 8.2) */
-  private onVideoData(data: unknown): void {
-    const { state, decode } = frameArrived(this.video, data);
-    this.setVideo(state);
-    if (decode === null || !this.deps.video) return;
-    this.deps.video.decode(decode.jpeg).then(
-      (image) => this.setVideo(frameDecoded(this.video, decode.order, image, this.deps.now()), image),
-      () => this.setVideo(frameDecoded(this.video, decode.order, null, this.deps.now())),
-    );
-  }
-
-  private onVideoState(ev: ConnEvent): void {
-    switch (ev.state) {
-      case "OPEN":
-        this.setVideo(videoOpened(this.video, this.deps.now()));
-        return;
-      case "WAITING_RETRY":
-        this.log(`IF-04 영상 연결 끊김 (${ev.reason}), ${ev.retryInMs}ms 후 재접속`);
-        this.setVideo(videoClosed(this.video));
-        return;
-      case "CONNECTING":
-        return; // 닫힘은 WAITING_RETRY가 이미 알렸다 (영상에는 resync가 없다)
-    }
-  }
-
-  /**
-   * 영상 상태를 바꾼다. 이전 상태와 incoming(방금 디코드된 이미지)에 있던 이미지 중 새 상태에 없는 것을 해제하고,
-   * 상태가 바뀌었으면(emit) 화면을 다시 낸다
-   */
-  private setVideo(next: VideoState<I>, incoming?: I, emit = true): void {
-    const prev = this.video;
-    this.video = next;
-    const release = this.deps.video?.release;
-    if (release) {
-      const keep = imagesOf(next);
-      const old = imagesOf(prev);
-      if (incoming !== undefined) old.add(incoming);
-      for (const img of old) if (!keep.has(img)) release(img);
-    }
-    if (emit && next !== prev) this.onChange(this.view());
   }
 
   private onState(ev: ConnEvent): void {
