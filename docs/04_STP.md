@@ -4,9 +4,9 @@
 |---|---|
 | 문서번호 | UGVC-STP-001 |
 | 시스템 | AI 표적 탐지 기반 UGV 원격 관제 시스템 (가칭 UGVC) |
-| 버전 | v0.40 (초안) |
+| 버전 | v0.41 (초안) |
 | 작성일 | 2026-11-10 |
-| 관련 문서 | UGVC-SRS-001 v0.17, UGVC-ICD-001 v0.20, UGVC-SDD-001 v0.10.1, ADR-002, ADR-004 |
+| 관련 문서 | UGVC-SRS-001 v0.17, UGVC-ICD-001 v0.20, UGVC-SDD-001 v0.10.2, ADR-002, ADR-004 |
 
 ## 개정 이력
 
@@ -52,6 +52,7 @@
 | v0.38 | 2026-11-29 | PR #71 1차 리뷰 반영: TC-HMI-001-13의 경로점 0개는 새 SIM의 route를 받은 뒤 확인(이전 SIM의 빈 경로가 이전 값으로 남아 있어서), SIM 정지·GW 두절은 잰 시간이 Failsafe 3.0s 미만이어야 하고 넘으면 판정 불가로 실패, 회복 뒤 두 점은 첫 점 도착 뒤와 같은 레이어 좌표 |
 | v0.39 | 2026-12-02 | DET 구현(SDD v0.10 10장): TC-AI-004(DET 송신 규칙, 스텁 패턴, JPEG 크기, 10Hz 일정, DET → GW 통합)·TC-AI-005(IF-04 형식, HMI별 최신 1프레임, ping 판정, 404·503, 접속 뒤 프레임만, 느린 HMI 격리) 추가. 3.9 체크리스트 DETECTION 행에 Python codec 시험. 1.2 범위에 AI(REQ-AI-004·005). `check_stp_tests.py`의 pytest 수집 경로에 `detector` |
 | v0.40 | 2026-12-02 | PR #74 1차 리뷰 반영(SDD v0.10.1): TC-AI-005-10(느리게 읽는 HMI 20·30 KB/s: 끊기지 않음, 버림, 받은 프레임 늦음 1.0s 이하)·TC-AI-005-11(핸드셰이크 중 연결이 있어도 stop 1.0s 안)·TC-AI-004-17(넘치는 탐지기 값) 추가. TC-AI-005-08은 HMI 수신 버퍼 4 KiB로 결정적(버림 ≥ 20), 키운 프레임 제거, 수준을 U로(2.1의 I는 GW 실행 파일). TC-AI-005-05는 거절 사유 기록도 확인. TC-AI-004-15 기대값은 스텁 표에서 옮긴 리터럴. 2.2에 `VideoServer` 실제 소켓 예외. TC-AI-004-16을 -15 뒤로 |
+| v0.41 | 2026-12-02 | PR #74 2차 리뷰 반영(SDD v0.10.2): TC-AI-005-06은 거절 기록(`rejected 503` 2줄)도 확인, TC-AI-005-11의 기록 사유는 `server shutdown`. TC-AI-005-10의 HMI 수신 버퍼 4 KiB가 빼 둔 경우(HMI가 늦게 비움)는 SDD 10.5 한계와 이슈 #79 |
 
 ---
 
@@ -599,12 +600,12 @@ U 수준의 시각은 가짜 시각(2.2)이다. 스텁 패턴은 SDD 10.3, 송�
 | TC-AI-005-03 | U | `PingJudge`: 받은 것 없음 | 첫 판정 ping, 다음 판정 끊음 | `test_REQ_AI_005_ping_judge_pings_then_closes_without_reply` |
 | TC-AI-005-04 | U | `PingJudge`: ping 뒤 pong, 판정마다 받음 | 끊지 않음 | `test_REQ_AI_005_ping_judge_keeps_responsive_client` |
 | TC-AI-005-05 | U | 실제 서버(포트 0): `/video`가 아닌 경로 4개, 쿼리를 붙인 `/video` | HTTP 404, stderr에 `rejected 404` 4줄, 쿼리는 접속됨 | `test_REQ_AI_005_other_path_404` |
-| TC-AI-005-06 | U | 핸드셰이크를 끝내지 않은 TCP 연결 4개 뒤 WebSocket 접속, 하나를 닫은 뒤 다시 접속 | 5번째는 HTTP 503, 닫은 뒤에는 접속됨 | `test_REQ_AI_005_fifth_connection_503_counting_handshaking` |
+| TC-AI-005-06 | U | 핸드셰이크를 끝내지 않은 TCP 연결 4개 뒤 WebSocket 접속, 하나를 닫은 뒤 다시 접속 | 5번째는 HTTP 503, 닫은 뒤에는 접속됨, stderr에 `rejected 503` 2줄 | `test_REQ_AI_005_fifth_connection_503_counting_handshaking` |
 | TC-AI-005-07 | U | 프레임을 낸 뒤 접속 | 접속 뒤에 낸 프레임부터 받음 | `test_REQ_AI_005_client_gets_only_frames_after_connect` |
 | TC-AI-005-08 | U | 핸드셰이크 뒤 소켓을 읽지 않는 HMI(수신 버퍼 4 KiB)와 정상 HMI, UDP 수신, 25프레임 | 10Hz 주기 유지(2.3~3.4s), DETECTION 25개 모두, 정상 HMI는 22개 이상을 순서대로 간격 0.5s 미만으로 받음, 영상과 DETECTION의 frame_id·capture_ts 같음, 읽지 않는 HMI 쪽 버림 20 이상 | `test_REQ_AI_005_stalled_client_does_not_delay_others_or_detection` |
 | TC-AI-005-09 | U | ping에 답하지 않는 HMI(짧은 판정 주기) | 판정 두 번 뒤 끊김 | `test_REQ_AI_005_unresponsive_client_closed_by_ping_timeout` |
 | TC-AI-005-10 | U | 계속 읽지만 느린 HMI 2개(20·30 KB/s, 수신 버퍼 4 KiB, ping에 바로 pong), 기본 영상 6초(60프레임), 실제 판정 주기 2.0s | 둘 다 끊기지 않음, ping 1번 이상 받음, 받은 프레임 10~59개(버림)·순서대로, 받은 프레임의 늦음(받은 시각 − capture_ts) 1.0s 이하 (PR #74 1차 리뷰 지적 1의 재현) | `test_REQ_AI_005_slow_reading_client_gets_latest_frames_and_stays_connected` |
-| TC-AI-005-11 | U | 요청을 보내지 않는 TCP 연결 하나가 있을 때 `stop()` | 1.0s 안에 끝남(`open_timeout` 10s를 기다리지 않음), stderr에 `handshake not completed` | `test_REQ_AI_005_stop_does_not_wait_for_handshaking_connection` |
+| TC-AI-005-11 | U | 요청을 보내지 않는 TCP 연결 하나가 있을 때 `stop()` | 1.0s 안에 끝남(`open_timeout` 10s를 기다리지 않음), stderr에 `server shutdown` | `test_REQ_AI_005_stop_does_not_wait_for_handshaking_connection` |
 
 ---
 

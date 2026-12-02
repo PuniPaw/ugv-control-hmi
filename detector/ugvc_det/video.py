@@ -20,6 +20,8 @@ from urllib.parse import urlsplit
 from websockets.asyncio.server import Server, ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
 
+from ugvc_det.frames import MESSAGE_HEADER_SIZE
+
 try:  # 커널 송신 큐 길이(Linux SIOCOUTQ). 없는 플랫폼에서는 라이브러리 송신 버퍼만 본다
     import fcntl
     import termios
@@ -33,7 +35,7 @@ JUDGE_PERIOD_S = 2.0
 DRAIN_POLL_S = 0.01  # 앞 프레임이 DET를 떠났는지 보는 간격
 
 _PREFIX = struct.Struct(">IQ")  # frame_id u32 | capture_ts u64
-MESSAGE_HEADER_SIZE = _PREFIX.size  # 12
+assert _PREFIX.size == MESSAGE_HEADER_SIZE
 
 
 def video_message(frame_id: int, capture_ts: int, jpeg: bytes) -> bytes:
@@ -46,10 +48,11 @@ def unsent_bytes(conn: ServerConnection) -> int:
     transport = conn.transport
     n = transport.get_write_buffer_size()
     sock = transport.get_extra_info("socket")
-    if _TIOCOUTQ is not None and sock is not None:
+    fd = sock.fileno() if sock is not None else -1
+    if _TIOCOUTQ is not None and fd >= 0:  # 닫힌 소켓은 -1: 커널 큐가 없다 (2차 리뷰 지적 2)
         try:
-            n += struct.unpack("i", fcntl.ioctl(sock.fileno(), _TIOCOUTQ, b"\0\0\0\0"))[0]
-        except OSError:
+            n += struct.unpack("i", fcntl.ioctl(fd, _TIOCOUTQ, b"\0\0\0\0"))[0]
+        except (OSError, ValueError):
             pass
     return n
 
@@ -124,7 +127,7 @@ class VideoServer:
         self.dropped = 0  # 느린 HMI 때문에 버린 프레임 수 (진단용)
 
     async def start(self) -> None:
-        open_conns, max_clients = self._open, self._max
+        open_conns, max_clients, video = self._open, self._max, self
 
         class _Connection(ServerConnection):
             """TCP 연결이 받아들여진 때부터 센다. 핸드셰이크 중인 연결도 자리를 차지한다 (ICD 8.1).
@@ -143,7 +146,8 @@ class VideoServer:
             def connection_lost(self, exc):
                 open_conns.discard(self)
                 if not self.logged:
-                    _log(f"disconnect {transport_peer(self)}: handshake not completed")
+                    why = "server shutdown" if video._stopping else "handshake not completed"
+                    _log(f"disconnect {transport_peer(self)}: {why}")
                 super().connection_lost(exc)
 
         def process_request(conn: _Connection, request):
@@ -168,8 +172,10 @@ class VideoServer:
         self._stopping = True
         if self._server is not None:
             self._server.close(close_connections=False)
-            for conn in list(self._open):
-                conn.transport.abort()
+            for _ in range(2):  # 닫기 직전에 수락돼 connection_made가 아직 안 불린 연결도 한 바퀴 뒤에 끊는다
+                for conn in list(self._open):
+                    conn.transport.abort()
+                await asyncio.sleep(0)
             await self._server.wait_closed()
 
     def publish(self, msg: bytes) -> None:
@@ -193,7 +199,7 @@ class VideoServer:
                 while True:
                     await conn.send(await slot.take())
                     while unsent_bytes(conn) > 0:  # 앞 프레임이 DET를 다 떠난 뒤에만 다음 프레임을 꺼낸다
-                        await asyncio.sleep(DRAIN_POLL_S)
+                        await self._sleep(DRAIN_POLL_S)
             except ConnectionClosed:
                 pass  # 끊김은 수신 루프가 사유와 함께 기록한다
             except Exception as e:  # noqa: BLE001 - 전송 오류는 이 연결만 닫는다

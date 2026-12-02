@@ -52,7 +52,7 @@ def test_REQ_AI_005_other_path_404(capfd):
     assert capfd.readouterr().err.count("rejected 404") == 4  # 거절도 끊김 사유를 한 줄씩 남긴다 (ICD 8.1)
 
 
-def test_REQ_AI_005_fifth_connection_503_counting_handshaking():
+def test_REQ_AI_005_fifth_connection_503_counting_handshaking(capfd):
     async def body(server):
         raw = []
         for _ in range(4):  # TCP만 붙고 핸드셰이크를 끝내지 않는 연결 4개가 자리를 차지한다
@@ -73,6 +73,7 @@ def test_REQ_AI_005_fifth_connection_503_counting_handshaking():
         for s in raw:
             s.close()
     asyncio.run(_with_server(body))
+    assert capfd.readouterr().err.count("rejected 503") == 2  # 거절도 사유를 한 줄씩 남긴다 (ICD 8.1)
 
 
 def test_REQ_AI_005_client_gets_only_frames_after_connect():
@@ -271,4 +272,4 @@ def test_REQ_AI_005_stop_does_not_wait_for_handshaking_connection(capfd):
         return time.monotonic() - started
 
     assert asyncio.run(body()) < 1.0
-    assert "handshake not completed" in capfd.readouterr().err
+    assert "server shutdown" in capfd.readouterr().err  # 종료로 끊은 핸드셰이크 중 연결 (2차 리뷰 지적 3)

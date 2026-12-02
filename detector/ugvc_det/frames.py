@@ -7,10 +7,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from ugvc_det.video import MESSAGE_HEADER_SIZE
-
 MAX_DIMENSION = 4096          # DETECTION img_w·img_h 범위 (ICD 6.2)
 MAX_MESSAGE_SIZE = 1 << 20    # IF-04 메시지 상한 1 MiB (ICD 8.2)
+MESSAGE_HEADER_SIZE = 12      # IF-04 메시지 머리: frame_id u32 + capture_ts u64 (ICD 8.2, video.py가 씀)
 
 _SOF_BASELINE = 0xC0
 # C4 DHT, C8 JPG, CC DAC는 SOF가 아니다. 나머지 C1~CF는 baseline이 아닌 SOF (확장·progressive·무손실·산술 부호화)

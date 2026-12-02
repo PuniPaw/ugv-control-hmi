@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import signal
 import socket
 import sys
@@ -102,10 +103,10 @@ async def _amain(a: argparse.Namespace, source: FrameSource, gw_addr: tuple[str,
     loop = asyncio.get_running_loop()
 
     def on_signal(sig: int) -> None:
-        """첫 신호는 정상 종료(stop), 두 번째 신호는 기본 동작으로 바로 끝낸다 (1차 리뷰 지적 4)."""
+        """첫 신호는 정상 종료(stop), 두 번째 신호는 바로 끝낸다(종료 코드 128 + 신호, 트레이스백 없음)."""
         if stop.is_set():
-            loop.remove_signal_handler(sig)
-            signal.raise_signal(sig)
+            sys.stderr.flush()
+            os._exit(128 + sig)
         stop.set()
 
     for sig in (signal.SIGINT, signal.SIGTERM):

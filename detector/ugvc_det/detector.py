@@ -38,6 +38,11 @@ def _round_half_up(v: float) -> int:
     return math.floor(v + 0.5)
 
 
+def confidence_lsb(confidence: float) -> int:
+    """신뢰도(0~1)를 LSB(0.0001)로 반올림한다. 먼저 0~1로 잘라 넘침이 없다 (ICD 6.2: 반올림이 임계값보다 먼저)."""
+    return _round_half_up(min(max(confidence, 0.0), 1.0) * CONFIDENCE_SCALE)
+
+
 def _class_id(raw: int) -> int:
     try:
         return int(ClassId(raw))
@@ -73,7 +78,7 @@ def to_detection(frame_id: int, capture_ts: int, frame: JpegFrame, raw: Sequence
     for o in raw:
         if not all(math.isfinite(v) for v in (o.confidence, o.x, o.y, o.w, o.h)):
             continue  # 탐지기 경계: 유한하지 않은 값은 객체를 버린다
-        conf = _round_half_up(min(max(o.confidence, 0.0), 1.0) * CONFIDENCE_SCALE)  # 먼저 0~1로 잘라 넘침이 없다
+        conf = confidence_lsb(o.confidence)
         if conf < CONFIDENCE_THRESHOLD_LSB:
             continue
         box = _clip_box(o, frame.width, frame.height)
