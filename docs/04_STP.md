@@ -4,9 +4,9 @@
 |---|---|
 | 문서번호 | UGVC-STP-001 |
 | 시스템 | AI 표적 탐지 기반 UGV 원격 관제 시스템 (가칭 UGVC) |
-| 버전 | v0.38 (초안) |
+| 버전 | v0.39 (초안) |
 | 작성일 | 2026-11-10 |
-| 관련 문서 | UGVC-SRS-001 v0.13, UGVC-ICD-001 v0.16, UGVC-SDD-001 v0.9.2, ADR-002 |
+| 관련 문서 | UGVC-SRS-001 v0.17, UGVC-ICD-001 v0.20, UGVC-SDD-001 v0.10, ADR-002, ADR-004 |
 
 ## 개정 이력
 
@@ -51,6 +51,7 @@
 | v0.37 | 2026-11-29 | 경로점 시연 점검(이슈 #64): TC-HMI-001-13(D) 추가. 실제 SIM ROUTE로 경로점 번호 1..n·현재 목표 하나, 첫 점 도착 뒤 번호를 다시 매김, 차량 LOST·GW 끊김에서 Leaflet 경로 pane의 실제 class `stale`(prop `data-route-stale`이 아님), GW 재접속 뒤에는 이 연결에서 route를 받은 뒤에만 흐림 해제. 3.10 후속 범위 문구를 지우고 4장 시연 점검을 11단계로 |
 | v0.38 | 2026-11-29 | PR #71 1차 리뷰 반영: TC-HMI-001-13의 경로점 0개는 새 SIM의 route를 받은 뒤 확인(이전 SIM의 빈 경로가 이전 값으로 남아 있어서), SIM 정지·GW 두절은 잰 시간이 Failsafe 3.0s 미만이어야 하고 넘으면 판정 불가로 실패, 회복 뒤 두 점은 첫 점 도착 뒤와 같은 레이어 좌표 |
 
+| v0.39 | 2026-12-02 | DET 구현(SDD v0.10 10장): TC-AI-004(DET 송신 규칙, 스텁 패턴, JPEG 크기, 10Hz 일정, DET → GW 통합)·TC-AI-005(IF-04 형식, HMI별 최신 1프레임, ping 판정, 404·503, 접속 뒤 프레임만, 느린 HMI 격리) 추가. 3.9 체크리스트 DETECTION 행에 Python codec 시험. 1.2 범위에 AI(REQ-AI-004·005). `check_stp_tests.py`의 pytest 수집 경로에 `detector` |
 ---
 
 ## 1. 개요
@@ -68,7 +69,8 @@ SRS의 각 요구사항을 어떤 시험으로, 어떤 기준으로 검증하는
 | SAFE (REQ-SAFE-001·002) | v0.19 | |
 | HMI (REQ-HMI-001·002 뼈대, 006, 007) | v0.5~0.6 | 경로점(REQ-HMI-001), 지연 시간(REQ-HMI-002)은 해당 기능 구현 시 |
 | LOG (REQ-LOG-001·003) | v0.28 | REQ-LOG-002 사후 재생 (고도화) |
-| HMI-003~005, AI, PERF | | 해당 기능 구현 시 |
+| AI (REQ-AI-004·005, DET) | v0.39 | REQ-AI-001·002 (HMI) |
+| HMI-003~005, PERF | | 해당 기능 구현 시 |
 
 ### 1.3 용어
 용어는 루트 `GLOSSARY.md`를 따른다. 특히 **스트림**(송신원 + msg_type), **유효 패킷**, **유실**, **역순 도착**, **유실률**의 정의에 주의한다.
@@ -262,7 +264,7 @@ GW의 이벤트는 콜백이 아니라 반환값이다. 링크 전이는 `Gatewa
 | 규칙 ⑨ | TC-COM-006-01 ~ 06 |
 | CRC 알고리즘 | TC-COM-002-02 |
 | TELEMETRY | TC-COM-001-01 ~ 04 |
-| DETECTION, ACK | TC-COM-002-01, 09, 11, 12, `Codec.REQ_QUAL_001_detection_matches_vectors`, `Codec.REQ_QUAL_001_ack_matches_vectors` |
+| DETECTION, ACK | TC-COM-002-01, 09, 11, 12, `Codec.REQ_QUAL_001_detection_matches_vectors`, `Codec.REQ_QUAL_001_ack_matches_vectors`, `test_REQ_QUAL_001_detection_matches_vector`, `test_REQ_QUAL_001_detection_length_must_match_count` (Python) |
 | 헤더·big-endian | `Frame.REQ_QUAL_001_*`, `Bytes.REQ_QUAL_001_*` |
 | COMMAND, HEARTBEAT (GW 송신) | TC-COM-007-01 (COMMAND 인코딩은 CMD TC에서 추가) |
 
@@ -561,6 +563,42 @@ U는 vitest(순수 함수 `state/alerts.ts`, `HmiController`), D는 시연 점�
 | TC-SAFE-003-01 | U | `Simulator` 기동 직후, 30s 동안 HEARTBEAT만 받음 | 기동 직후 STANDBY·speed 0·경로 없음, 30s 뒤에도 STANDBY·speed 0·Failsafe 아님·위치 그대로 | `test_REQ_SAFE_003_starts_in_standby_and_does_not_move_without_command` |
 | TC-SAFE-003-02 | U | SIM 본체(`app.run`, 가짜 소켓·가짜 시계): 0.5s마다 HEARTBEAT, 명령 없음, TELEMETRY 100개(10s) | 전부 STANDBY·speed 0·FAILSAFE_ACTIVE 없음, 위치 하나 | `test_REQ_SAFE_003_process_starts_standby_and_stays_without_command` |
 | TC-SAFE-003-03 | I | 실제 SIM·GW·WebSocket: GW HEARTBEAT가 이어지는 3.5s 동안 명령 없음 | IF-03 telemetry 30개 이상이 모두 STANDBY·speed 0·플래그 없음, 위치 하나 | `test_REQ_SAFE_003_sim_starts_standby_and_does_not_move_without_command` |
+
+### 3.28 REQ-AI-004 프레임마다 DETECTION, 송신 규칙 (DET)
+
+U 수준의 시각은 가짜 시각(2.2)이다. 스텁 패턴은 SDD 10.3, 송신 규칙은 ICD 6.2다.
+
+| TC ID | 수준 | 내용 | 기대 결과 | 테스트 |
+|---|---|---|---|---|
+| TC-AI-004-01 | U | `to_detection`: 탐지기가 객체를 내지 않음 | count 0인 DETECTION, img_w·img_h는 프레임 크기 | `test_REQ_AI_004_empty_result_is_count_0` |
+| TC-AI-004-02 | U | 신뢰도 0.49996, 0.49994, 0.5, 1.0 | 반올림이 먼저: 0.49996은 5000으로 송신, 0.49994는 제외 | `test_REQ_AI_004_confidence_rounded_before_threshold` |
+| TC-AI-004-03 | U | 임계값을 넘는 객체 33개 이상(신뢰도 동률 포함) | 신뢰도 높은 32개, 동률은 탐지기 순서가 앞인 것 | `test_REQ_AI_004_keeps_top_32_by_confidence_ties_by_order` |
+| TC-AI-004-04 | U | 표 6-3에 없는 클래스 | class_id 255(UNKNOWN) | `test_REQ_AI_004_unknown_class_maps_to_255` |
+| TC-AI-004-05 | U | 이미지 밖으로 나간 박스, 자르면 너비 0인 박스 | 이미지 안으로 잘림, 너비·높이 0이면 제외 | `test_REQ_AI_004_box_clipped_to_image_and_zero_size_dropped` |
+| TC-AI-004-06 | U | 640 × 480이 아닌 JPEG 프레임 | img_w·img_h = JPEG 크기 | `test_REQ_AI_004_image_size_from_jpeg` |
+| TC-AI-004-07 | U | 같은 frame_id로 스텁을 두 번 실행 | 같은 결과 | `test_REQ_AI_004_stub_is_deterministic_by_frame_id` |
+| TC-AI-004-08 | U | 스텁 한 주기(50프레임)를 `to_detection`에 통과 | count 0 프레임, 표 6-3 네 값 모두, 0.30 객체는 송신 없음, 각 클래스가 10프레임(1.0s) 넘게 없다가 다시 나타남 | `test_REQ_AI_004_stub_pattern_covers_empty_classes_threshold_and_reappearance` |
+| TC-AI-004-09 | U | `jpeg_size`: baseline JPEG | SOF0의 너비·높이 | `test_REQ_AI_004_jpeg_size_reads_baseline_sof` |
+| TC-AI-004-10 | U | `jpeg_size`: SOI 없음, SOF 없음, progressive, 크기 0·4097 | 오류 | `test_REQ_AI_004_jpeg_size_rejects_invalid` |
+| TC-AI-004-11 | U | `FrameSource`: 파일 3개를 5번 읽음 | 이름 순서로 순환 | `test_REQ_AI_004_frame_source_cycles_files` |
+| TC-AI-004-12 | U | 기본 영상 `testdata/video/stub/` | 50장 모두 640 × 480 baseline, IF-04 메시지 1 MiB 이하 | `test_REQ_AI_004_stub_frames_are_valid_640x480` |
+| TC-AI-004-13 | U | DET 본체(`app.run`, 가짜 시계·소켓·영상 출력) | 0.1s마다 frame_id 0, 1, 2, …, 프레임마다 DETECTION 1개(seq 0부터), DETECTION과 영상 메시지의 frame_id·capture_ts 같음 | `test_REQ_AI_004_frames_every_100ms_from_frame_id_0` |
+| TC-AI-004-14 | U | DET 본체: 0.35s 멈춤 | 멈춘 뒤 한 프레임만 내고 밀린 주기를 몰아 내지 않음, frame_id는 건너뛰지 않음(+1) | `test_REQ_AI_004_late_periods_skipped_without_frame_id` |
+| TC-AI-004-15 | I | 실제 DET → GW → IF-03 | `detection`의 frame_id가 연속, 스텁 기대값과 같음, DETECTOR 링크 CONNECTED, 탐지 유실 0·오류 0 | `test_REQ_AI_004_det_detections_relayed_by_gw` |
+
+### 3.29 REQ-AI-005 IF-04 영상 송신, 느린 HMI 격리 (DET)
+
+| TC ID | 수준 | 내용 | 기대 결과 | 테스트 |
+|---|---|---|---|---|
+| TC-AI-005-01 | U | `video_message` | frame_id u32 BE + capture_ts u64 BE + JPEG (ICD 8.2) | `test_REQ_AI_005_video_message_format` |
+| TC-AI-005-02 | U | `LatestSlot`에 보내기 전 3개를 넣음 | 마지막 1개만 남고 앞의 2개는 버림 | `test_REQ_AI_005_latest_slot_keeps_only_newest` |
+| TC-AI-005-03 | U | `PingJudge`: 받은 것 없음 | 첫 판정 ping, 다음 판정 끊음 | `test_REQ_AI_005_ping_judge_pings_then_closes_without_reply` |
+| TC-AI-005-04 | U | `PingJudge`: ping 뒤 pong, 판정마다 받음 | 끊지 않음 | `test_REQ_AI_005_ping_judge_keeps_responsive_client` |
+| TC-AI-005-05 | U | 실제 서버(포트 0): `/video`가 아닌 경로 | HTTP 404 | `test_REQ_AI_005_other_path_404` |
+| TC-AI-005-06 | U | 핸드셰이크를 끝내지 않은 TCP 연결 4개 뒤 WebSocket 접속, 하나를 닫은 뒤 다시 접속 | 5번째는 HTTP 503, 닫은 뒤에는 접속됨 | `test_REQ_AI_005_fifth_connection_503_counting_handshaking` |
+| TC-AI-005-07 | U | 프레임을 낸 뒤 접속 | 접속 뒤에 낸 프레임부터 받음 | `test_REQ_AI_005_client_gets_only_frames_after_connect` |
+| TC-AI-005-08 | I | 핸드셰이크 뒤 소켓을 읽지 않는 HMI와 정상 HMI, UDP 수신 2초 이상 | 정상 HMI와 UDP가 모든 프레임을 약 10Hz로 받음, 영상과 DETECTION의 frame_id·capture_ts 같음 | `test_REQ_AI_005_stalled_client_does_not_delay_others_or_detection` |
+| TC-AI-005-09 | U | ping에 답하지 않는 HMI(짧은 판정 주기) | 판정 두 번 뒤 끊김 | `test_REQ_AI_005_unresponsive_client_closed_by_ping_timeout` |
 
 ---
 
