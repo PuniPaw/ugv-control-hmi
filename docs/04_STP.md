@@ -583,7 +583,8 @@ U 수준의 시각은 가짜 시각(2.2)이다. 스텁 패턴은 SDD 10.3, 송�
 | TC-AI-004-11 | U | `FrameSource`: 파일 3개를 5번 읽음 | 이름 순서로 순환 | `test_REQ_AI_004_frame_source_cycles_files` |
 | TC-AI-004-12 | U | 기본 영상 `testdata/video/stub/` | 50장 모두 640 × 480 baseline, IF-04 메시지 1 MiB 이하 | `test_REQ_AI_004_stub_frames_are_valid_640x480` |
 | TC-AI-004-13 | U | DET 본체(`app.run`, 가짜 시계·소켓·영상 출력) | 0.1s마다 frame_id 0, 1, 2, …, 프레임마다 DETECTION 1개(seq 0부터), DETECTION과 영상 메시지의 frame_id·capture_ts 같음 | `test_REQ_AI_004_frames_every_100ms_from_frame_id_0` |
-| TC-AI-004-14 | U | DET 본체: 0.35s 멈춤 | 멈춘 뒤 한 프레임만 내고 밀린 주기를 몰아 내지 않음, frame_id는 건너뛰지 않음(+1) | `test_REQ_AI_004_late_periods_skipped_without_frame_id` |
+| TC-AI-004-14 | U | DET 본체: 프레임 2와 3 사이 대기가 0.55s 늦게 끝남 | 프레임 3의 capture_ts 간격 650ms 뒤 다시 100ms(밀린 주기를 몰아 내지 않음), frame_id는 건너뛰지 않고 0~7 연속 | `test_REQ_AI_004_late_periods_skipped_without_frame_id` |
+| TC-AI-004-16 | U | DET 본체: 프레임 4~7의 UDP 송신이 OSError | 10프레임 모두 내고 영상도 10개, stdout은 `send_error`·`send_ok` 한 줄씩 | `test_REQ_AI_004_send_error_does_not_stop_frames` |
 | TC-AI-004-15 | I | 실제 DET → GW → IF-03 | `detection`의 frame_id가 연속, 스텁 기대값과 같음, DETECTOR 링크 CONNECTED, 탐지 유실 0·오류 0 | `test_REQ_AI_004_det_detections_relayed_by_gw` |
 
 ### 3.29 REQ-AI-005 IF-04 영상 송신, 느린 HMI 격리 (DET)
