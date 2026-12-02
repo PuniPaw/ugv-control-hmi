@@ -92,10 +92,10 @@ function startSim(ports, extraArgs = []) {
   return sim;
 }
 
-async function startVite(port, gwUrl) {
+async function startVite(port, gwUrl, videoUrl) {
   const vite = run("npx", ["vite", "--port", String(port), "--strictPort"], {
     cwd: HMI,
-    env: { ...process.env, VITE_GW_URL: gwUrl },
+    env: { ...process.env, VITE_GW_URL: gwUrl, VITE_VIDEO_URL: videoUrl },
   });
   await waitOutput(vite, "stdout", /Local:/, "vite");
   return vite;
@@ -198,7 +198,8 @@ async function scenario(browser) {
   let gw = await startGateway(ports, 0);
   const vitePort = await freePort();
   const gwWsPort = gw.wsPort;
-  await startVite(vitePort, `ws://127.0.0.1:${gw.wsPort}/ws`);
+  // DET는 띄우지 않는다: 아무도 듣지 않는 포트로 IF-04를 연결시켜 "영상 연결 끊김"을 확인 (DET 기동은 DET 병합 뒤)
+  await startVite(vitePort, `ws://127.0.0.1:${gw.wsPort}/ws`, `ws://127.0.0.1:${await freePort()}/video`);
 
   const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
   page.on("pageerror", (e) => pageErrors.push(e.message));
@@ -266,6 +267,9 @@ async function scenario(browser) {
   await expectText(page, "link-state-VEHICLE", "LOST");
   await expectAlert(page, "VEHICLE_LOST", "ACTIVE");
   await expectAttr(page, "alert", "data-level", "WARNING");
+  // DET 없음: GW가 보낸 DETECTOR link_status LOST로 CAUTION (SRS 표 3-1, 받은 값이므로 경고). 영상 상태는 영상 패널에만
+  await expectAlert(page, "DETECTOR_LOST", "ACTIVE");
+  await expectAttr(page, "video-panel", "data-status", "DISCONNECTED");
   await checkPage(page);
 
   step("2. SIM 10Hz 송신(STANDBY 기동) → WAYPOINT로 주행: 차량 링크 CONNECTED, 유실률·모드·배터리 표시, 마커와 궤적 이동, 차량 값 진하게");

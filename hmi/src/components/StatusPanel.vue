@@ -1,10 +1,12 @@
 <script setup lang="ts">
-// 상태 패널: 송신원별 링크 상태·10초 유실률, 차량 상태 (REQ-HMI-002). 문구와 판정은 state/view.ts의 present()가
-// 정하고 여기서는 그리기만 한다.
+// 상태 패널: 송신원별 링크 상태·10초 유실률, 차량 상태 (REQ-HMI-002), 탐지 지연 (REQ-PERF-002). 문구와 판정은
+// state/view.ts의 present()와 state/video.ts의 latencyView()가 정하고 여기서는 그리기만 한다.
 import type { LinkState, Source } from "../if03/messages";
+import type { LatencyView } from "../state/video";
 import type { Presented } from "../state/view";
 
-defineProps<{ view: Presented }>();
+defineProps<{ view: Presented; latency: LatencyView }>();
+const ms = (v: number | null) => (v === null ? "—" : `${v} ms`);
 
 const SOURCE_LABEL: Record<Source, string> = { VEHICLE: "차량", DETECTOR: "탐지 노드" };
 const LINK_CLASS: Record<LinkState, string> = { CONNECTED: "ok", DEGRADED: "warn", LOST: "bad" };
@@ -35,6 +37,19 @@ const LINK_CLASS: Record<LinkState, string> = { CONNECTED: "ok", DEGRADED: "warn
         <div class="row"><span class="label">상태</span><span class="flags">{{ view.vehicle.flags }}</span></div>
       </template>
       <p v-else class="sub">텔레메트리 수신 전</p>
+    </section>
+
+    <section data-testid="latency">
+      <h2>탐지 지연 · 최근 10초</h2>
+      <div class="row">
+        <span class="label">p50 / p95</span>
+        <span class="mono"><span data-testid="latency-p50">{{ ms(latency.p50) }}</span> / <span data-testid="latency-p95">{{ ms(latency.p95) }}</span></span>
+      </div>
+      <div class="row">
+        <span class="label">표본</span>
+        <span><span data-testid="latency-samples">{{ latency.samples }}</span>개 · 결과 없이 표시 <span data-testid="latency-no-result">{{ latency.noResult }}</span>개</span>
+      </div>
+      <p class="sub">캡처 → 결과와 함께 표시 (DET·HMI가 한 PC일 때만 의미 있음)</p>
     </section>
 
     <section v-if="view.discarded > 0">

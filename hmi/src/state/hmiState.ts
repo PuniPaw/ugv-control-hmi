@@ -3,7 +3,9 @@
 // IF-03 연결 끊김 connectionLost(), 기준선 재설정 resyncStarted(). 이 층은 전송 층(net/)을 모른다.
 
 import { connectionEnded, emptyCommandLog, resultReceived, type CommandLog } from "./commands";
-import { parseIf03, type If03Message, type LinkState, type Source, type StatsData, type TelemetryData } from "../if03/messages";
+import {
+  parseIf03, type DetectionClass, type If03Message, type LinkState, type Source, type StatsData, type TelemetryData,
+} from "../if03/messages";
 
 export const TRACK_MAX_POINTS = 3000; // 10Hz 기준 약 5분
 // 상한을 넘으면 이만큼 더 지운다. 메모리 상한(도메인)과 함께, 앞쪽 삭제 횟수를 30초(10Hz)에 한 번으로 묶는다
@@ -64,6 +66,9 @@ export interface HmiState {
   // 위치·궤적처럼 연결을 넘어 "이전 값"으로 남긴다(session이 아님). 새 route를 받을 때만 배열을 새로 만든다:
   // 지도는 참조가 바뀔 때만 다시 그린다 (components/MapView.vue)
   route: LatLon[] | null;
+  // class_id별로 그 class 객체를 가진 유효한 detection을 마지막으로 받은 시각(HMI 시계). 신규 표적 경고(SRS 표 3-1)의 입력.
+  // 영상 연결·박스 표시·탐지 노드 링크와 무관하게 받은 detection은 모두 반영한다. 연결을 넘어 유지한다
+  classSeenAt: Partial<Record<DetectionClass, number>>;
   session: Session | null; // IF-03 연결이 열려 있을 때만
   discarded: number; // 형식·범위가 ICD와 달라 폐기한 IF-03 메시지 수 (누계, GLOSSARY "폐기")
   commands: CommandLog; // 명령 확인 절차와 보낸 명령의 결과 (state/commands.ts). 연결을 넘어 유지한다
@@ -78,6 +83,7 @@ export function initialState(): HmiState {
     track: [],
     lastFixSeq: null,
     route: null,
+    classSeenAt: {},
     session: null,
     discarded: 0,
     commands: emptyCommandLog(),
@@ -185,17 +191,26 @@ export function apply(s0: HmiState, m: If03Message, receivedAt: number): HmiStat
         route: m.data.waypoints.map((w): LatLon => [w.lat, w.lon]),
         session: s.session && { ...s.session, routeSeen: true },
       };
-    case "detection":
-      return s; // 영상 오버레이(12월 3주)에서 쓴다
+    case "detection": {
+      // 영상과의 매칭은 state/video.ts (HmiController가 같은 메시지를 넘긴다)
+      if (m.data.objects.length === 0) return s;
+      const classSeenAt = { ...s.classSeenAt };
+      for (const o of m.data.objects) classSeenAt[o.class] = receivedAt;
+      return { ...s, classSeenAt };
+    }
     case "cmd_result":
       return { ...s, commands: resultReceived(s.commands, m.data) };
   }
 }
 
-/** 받은 텍스트 하나: IF-03 형식이면 반영, 아니면 폐기하고 센다 (REQ-HMI-007) */
-export function receiveText(s: HmiState, text: string, receivedAt: number): HmiState {
-  const m = parseIf03(text);
+/** 파싱한 메시지 하나: IF-03 형식이면(m이 null이 아님) 반영, 아니면 폐기하고 센다 (REQ-HMI-007) */
+export function receiveMessage(s: HmiState, m: If03Message | null, receivedAt: number): HmiState {
   return m === null ? { ...s, discarded: s.discarded + 1 } : apply(s, m, receivedAt);
+}
+
+/** 받은 텍스트 하나 (receiveMessage + parseIf03) */
+export function receiveText(s: HmiState, text: string, receivedAt: number): HmiState {
+  return receiveMessage(s, parseIf03(text), receivedAt);
 }
 
 export type Freshness = "WAITING" | "FRESH" | "STALE";

@@ -1,7 +1,7 @@
 // 경고 체계 (state/alerts.ts). describe 없음: it 제목이 STP의 시험 이름이다.
 // 기대값은 SRS 표 3-1(등급)과 표 3-2(수명)의 문구에서 옮겼다 (코드의 KINDS 표를 가져오지 않는다).
 import { expect, it } from "vitest";
-import type { CmdResultData, If03Message, TelemetryData } from "../src/if03/messages";
+import type { CmdResultData, DetectionClass, If03Message, TelemetryData } from "../src/if03/messages";
 import {
   acknowledge, alertConditions, alertRows, emptyAlerts, reconcile, type AlertList, type Condition,
 } from "../src/state/alerts";
@@ -20,7 +20,7 @@ const link = (state: "CONNECTED" | "DEGRADED" | "LOST"): If03Message => ({
 const withMsgs = (...ms: If03Message[]) => ms.reduce((s, m) => apply(s, m, 0), initialState());
 /** 조건 종류 → 등급 (화면 행으로 확인) */
 const levels = (s: HmiState, conn: ConnView = open, fresh: "FRESH" | "STALE" | "WAITING" = "FRESH") =>
-  Object.fromEntries(alertRows(reconcile(emptyAlerts(), alertConditions(s, conn, fresh))).map((r) => [r.kind, r.level]));
+  Object.fromEntries(alertRows(reconcile(emptyAlerts(), alertConditions(s, conn, fresh, 0))).map((r) => [r.kind, r.level]));
 
 const sent = (s: HmiState, reqId: string, spec: Parameters<typeof draftCommand>[1] = { cmd_type: "RTB" }): HmiState => ({
   ...s, commands: commandSent(draftCommand(s.commands, spec), reqId, 0),
@@ -50,9 +50,9 @@ it("REQ_HMI_004 each table 3-1 condition in scope raises an alert of its level",
   // 명령 결과: TIMEOUT·REJECTED와 결과 미확인은 명령마다 CAUTION, 수락과 결과 대기는 경고 아님
   let s = sent(sent(sent(sent(fine, "a"), "b"), "c"), "d");
   s = result(result(result(s, "a", "TIMEOUT"), "b", "REJECTED_STATE"), "c", "ACCEPTED");
-  const before = alertRows(reconcile(emptyAlerts(), alertConditions(s, open, "FRESH")));
+  const before = alertRows(reconcile(emptyAlerts(), alertConditions(s, open, "FRESH", 0)));
   expect(before.map((r) => r.kind)).toEqual(["CMD_FAILED", "CMD_FAILED"]); // a·b만 (c 수락, d 결과 대기)
-  const rows = alertRows(reconcile(emptyAlerts(), alertConditions({ ...s, commands: connectionEnded(s.commands) }, open, "FRESH")));
+  const rows = alertRows(reconcile(emptyAlerts(), alertConditions({ ...s, commands: connectionEnded(s.commands) }, open, "FRESH", 0)));
   expect(rows.map((r) => [r.kind, r.level, r.text])).toEqual([
     ["CMD_UNCONFIRMED", "CAUTION", "명령 결과 미확인: 복귀 (RTB) · 이미 실행됐을 수 있음"],
     ["CMD_FAILED", "CAUTION", "명령 실패: 복귀 (RTB) · 거절 (REJECTED_STATE)"],
@@ -132,4 +132,52 @@ it("REQ_HMI_003 rows are WARNING, then CAUTION, then ADVISORY, newest first with
   let l = reconcile(emptyAlerts(), [c("VEHICLE_DEGRADED"), c("BATTERY_LOW")]);
   l = reconcile(l, [c("VEHICLE_DEGRADED"), c("BATTERY_LOW"), c("GW_DELAY"), c("VEHICLE_LOST"), c("FAILSAFE")]);
   expect(alertRows(l).map((r) => r.kind)).toEqual(["FAILSAFE", "VEHICLE_LOST", "GW_DELAY", "BATTERY_LOW", "VEHICLE_DEGRADED"]);
+});
+
+const detectorLink = (state: "CONNECTED" | "DEGRADED" | "LOST", last_rx_ts: number | null = 0): If03Message => ({
+  type: "link_status", ts: 0, data: { source: "DETECTOR", state, last_rx_ts },
+});
+
+it("REQ_HMI_004 the detector link LOST is a caution and DEGRADED an advisory, and a link never received raises nothing", () => {
+  // SRS 표 3-1: 탐지 노드 링크 LOST CAUTION, DEGRADED ADVISORY(송신원마다). GW가 첫 패킷 전이라 보고한 LOST도 LOST다
+  expect(levels(withMsgs(link("CONNECTED"), detectorLink("LOST", null)))).toEqual({ DETECTOR_LOST: "CAUTION" });
+  expect(levels(withMsgs(link("CONNECTED"), detectorLink("LOST")))).toEqual({ DETECTOR_LOST: "CAUTION" });
+  expect(levels(withMsgs(link("CONNECTED"), detectorLink("DEGRADED")))).toEqual({ DETECTOR_DEGRADED: "ADVISORY" });
+  expect(levels(withMsgs(link("DEGRADED"), detectorLink("DEGRADED")))).toEqual({ VEHICLE_DEGRADED: "ADVISORY", DETECTOR_DEGRADED: "ADVISORY" });
+  expect(levels(withMsgs(link("CONNECTED"), detectorLink("CONNECTED")))).toEqual({});
+  // 한 번도 받지 않았으면 경고하지 않는다 (DET 없이 GW만 쓰던 상태와 다른 점: GW가 보낸 LOST는 받은 것이다)
+  expect(levels(withMsgs(link("CONNECTED")))).toEqual({});
+  // GW 끊김 중에도 마지막으로 받은 값으로 판정
+  expect(levels(withMsgs(link("CONNECTED"), detectorLink("LOST")), { state: "WAITING_RETRY", failures: 1, retryAtMono: 0 }))
+    .toEqual({ GW_DISCONNECTED: "WARNING", DETECTOR_LOST: "CAUTION" });
+});
+
+const detection = (classes: DetectionClass[]): If03Message => ({
+  type: "detection", ts: 0,
+  data: { frame_id: 1, capture_ts: 1, img_w: 640, img_h: 480, objects: classes.map((c) => ({ class: c, conf: 0.9, x: 0, y: 0, w: 1, h: 1 })) },
+});
+
+it("REQ_HMI_004 a new target advisory per class lasts while that class was received within the last 1.0s", () => {
+  // SRS 표 3-1: class_id마다 조건 하나, HMI가 받은 시각 기준 최근 1.0초(경계 포함)
+  let s = apply(initialState(), detection(["PERSON", "VEHICLE"]), 1000);
+  s = apply(s, detection([]), 1500); // count 0: 어느 class도 새로 받지 않음
+  s = apply(s, detection(["PERSON"]), 1800);
+  const at = (now: number) => alertRows(reconcile(emptyAlerts(), alertConditions(s, open, "FRESH", now))).map((r) => [r.kind, r.level, r.text]);
+  expect(at(2000)).toEqual([
+    ["NEW_TARGET", "ADVISORY", "신규 표적 탐지: VEHICLE"],
+    ["NEW_TARGET", "ADVISORY", "신규 표적 탐지: PERSON"],
+  ]);
+  expect(at(2001)).toEqual([["NEW_TARGET", "ADVISORY", "신규 표적 탐지: PERSON"]]); // VEHICLE은 1.0초 넘게 받지 않음
+  expect(at(2800)).toEqual([["NEW_TARGET", "ADVISORY", "신규 표적 탐지: PERSON"]]);
+  expect(at(2801)).toEqual([]);
+  // 같은 class가 이어서 오면 같은 경고, 1.0초 넘게 끊겼다 다시 오면 새 경고 (ADVISORY는 조건과 함께 사라진다)
+  const k = (l: AlertList) => alertRows(l).map((r) => r.id);
+  let l = reconcile(emptyAlerts(), alertConditions(s, open, "FRESH", 2000));
+  const first = alertRows(l).find((r) => r.text.endsWith("PERSON"))!.id;
+  l = reconcile(l, alertConditions(s, open, "FRESH", 2801));
+  expect(k(l)).toEqual([]);
+  s = apply(s, detection(["PERSON"]), 3000);
+  l = reconcile(l, alertConditions(s, open, "FRESH", 3000));
+  expect(k(l)).not.toContain(first);
+  expect(alertRows(l).map((r) => r.kind)).toEqual(["NEW_TARGET"]);
 });

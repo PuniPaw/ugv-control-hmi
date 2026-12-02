@@ -224,6 +224,17 @@ it("REQ_HMI_007 discarded IF-03 messages are counted for display in the status p
   expect(h.c.view().state.vehicle?.lat).not.toBe(91);
 });
 
+it("REQ_HMI_007 binary messages on the IF-03 connection are ignored and not counted", () => {
+  const h = harness();
+  h.c.start();
+  h.live().onopen?.({});
+  h.live().onmessage?.({ data: statsText(5_000_000) });
+  const before = h.c.view();
+  h.live().onmessage?.({ data: new ArrayBuffer(4) });
+  expect(h.c.view().discarded).toBe(0);
+  expect(h.c.view().state).toBe(before.state);
+});
+
 // ---- 명령 패널 (REQ-CMD-001·004, 이슈 #27) ----
 
 const vehicleLink = (state: "CONNECTED" | "LOST") =>
