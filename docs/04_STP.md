@@ -4,9 +4,9 @@
 |---|---|
 | 문서번호 | UGVC-STP-001 |
 | 시스템 | AI 표적 탐지 기반 UGV 원격 관제 시스템 (가칭 UGVC) |
-| 버전 | v0.41 (초안) |
+| 버전 | v0.44 (초안) |
 | 작성일 | 2026-11-10 |
-| 관련 문서 | UGVC-SRS-001 v0.17, UGVC-ICD-001 v0.22, UGVC-SDD-001 v0.10.2, ADR-001, ADR-002 |
+| 관련 문서 | UGVC-SRS-001 v0.17, UGVC-ICD-001 v0.22, UGVC-SDD-001 v0.10.5, ADR-001, ADR-002, ADR-004 |
 
 ## 개정 이력
 
@@ -53,6 +53,9 @@
 | v0.39 | 2026-12-02 | HMI 영상 연결(SDD v0.10 8.8): 3.28 TC-AI-001(짝 열쇠 둘 다, 박스 비율), 3.29 TC-AI-002(0.5s 보류·결과 먼저·앞 프레임 버림·기한 지난 것 중 가장 뒤·상한 32·8·2·새 연결 순서, 50ms 판정 0.5~0.55s), 3.30 TC-HMI-008(규칙 1~4·capture_ts·영상 수신 없음·연결 끊김·재접속·이미지 해제, 시연 점검 1단계 영상 연결 끊김), 3.31 TC-PERF-002(최근접 순위 p50·p95, 10초 창 경계, 결과 없이 표시한 수) 추가. 3.23에 TC-HMI-004-08~11(탐지 노드 링크 LOST·DEGRADED, 신규 표적 1.0s, 컨트롤러 경로, 시연 점검 1단계 탐지 노드 LOST) 추가하고 범위 문단 삭제. TC-HMI-007-04는 연결이 메시지를 그대로 넘기게 되어(`WsConnection`) 컨트롤러 시험으로 옮김. `gwConnection.test.ts`를 `wsConnection.test.ts`로 이름을 바꿈(옮긴 TC-HMI-007-04 말고는 시험 이름 그대로). 1.2 범위 표 |
 | v0.40 | 2026-12-02 | PR #75 1차 리뷰 반영(ICD v0.21, SDD v0.10.1): TC-AI-002-05를 결과 32·보류 8로 줄이고 디코드 중 상한은 TC-AI-002-09(디코드 중 2개면 대기 가장 최근 1개, 끝나면 시작, 대기에서 버린 것은 세지 않음, 닫힘)로. TC-AI-002-10(기한·영상 수신 없음은 단조 시계, 지연 값은 벽시계), TC-AI-002-11(디코드 D = 50·150·201·250·1000ms 회귀: 진행 중 2개 이하, 영상 수신 중 유지, 표시 수, 역행 없음), TC-AI-002-12(컨트롤러에서 벽시계 −1시간에도 기한 0.5s) 추가. TC-HMI-008-09는 타이머를 건 연결로 고르고, TC-HMI-008-11에 화면 프레임 교체와 `stop` 해제를 더함 |
 | v0.41 | 2026-12-02 | PR #75 2차 리뷰 반영(ICD v0.22, SDD v0.10.2): TC-AI-001-03(같은 이미지로 새 화면 판정이 와도 다시 그리지 않음, 실제 Vue watch), TC-AI-002-13(닫힌 연결의 진행 중 디코드도 상한 2개에 셈, 끝나면 대기 시작, 폐기로 세지 않음), TC-HMI-008-14(동기로 throw하는 디코드는 실패로 세고 자리를 돌려받음) 추가. TC-AI-002-11 기대 식의 근거를 평균 표시 간격으로 바로잡음 |
+| v0.42 | 2026-12-02 | DET 구현(SDD v0.10.3 10장): TC-AI-004(DET 송신 규칙, 스텁 패턴, JPEG 크기, 10Hz 일정, DET → GW 통합)·TC-AI-005(IF-04 형식, HMI별 최신 1프레임, ping 판정, 404·503, 접속 뒤 프레임만, 느린 HMI 격리) 추가. 3.9 체크리스트 DETECTION 행에 Python codec 시험. 1.2 범위에 AI(REQ-AI-004·005). `check_stp_tests.py`의 pytest 수집 경로에 `detector` |
+| v0.43 | 2026-12-02 | PR #74 1차 리뷰 반영(SDD v0.10.4): TC-AI-005-10(느리게 읽는 HMI 20·30 KB/s: 끊기지 않음, 버림, 받은 프레임 늦음 1.0s 이하)·TC-AI-005-11(핸드셰이크 중 연결이 있어도 stop 1.0s 안)·TC-AI-004-17(넘치는 탐지기 값) 추가. TC-AI-005-08은 HMI 수신 버퍼 4 KiB로 결정적(버림 ≥ 20), 키운 프레임 제거, 수준을 U로(2.1의 I는 GW 실행 파일). TC-AI-005-05는 거절 사유 기록도 확인. TC-AI-004-15 기대값은 스텁 표에서 옮긴 리터럴. 2.2에 `VideoServer` 실제 소켓 예외. TC-AI-004-16을 -15 뒤로 |
+| v0.44 | 2026-12-02 | PR #74 2차 리뷰 반영(SDD v0.10.5): TC-AI-005-06은 거절 기록(`rejected 503` 2줄)도 확인, TC-AI-005-11의 기록 사유는 `server shutdown`. TC-AI-005-10의 HMI 수신 버퍼 4 KiB가 빼 둔 경우(HMI가 늦게 비움)는 SDD 10.5 한계와 이슈 #79 |
 
 ---
 
@@ -72,6 +75,7 @@ SRS의 각 요구사항을 어떤 시험으로, 어떤 기준으로 검증하는
 | HMI (REQ-HMI-001·002 뼈대, 006, 007) | v0.5~0.6 | 경로점(REQ-HMI-001), 지연 시간(REQ-HMI-002)은 해당 기능 구현 시 |
 | LOG (REQ-LOG-001·003) | v0.28 | REQ-LOG-002 사후 재생 (고도화) |
 | HMI-003·004, HMI-008, AI-001·002, PERF-002 | v0.27, v0.39 | HMI-005 오프라인 지도(고도화), AI-003 임계값(고도화) |
+| AI-004·005 (DET) | v0.42 | |
 
 ### 1.3 용어
 용어는 루트 `GLOSSARY.md`를 따른다. 특히 **스트림**(송신원 + msg_type), **유효 패킷**, **유실**, **역순 도착**, **유실률**의 정의에 주의한다.
@@ -97,6 +101,7 @@ SRS의 각 요구사항을 어떤 시험으로, 어떤 기준으로 검증하는
 - SIM의 `Simulator`(SDD 6.2)는 시계 객체 대신 모든 메서드가 시각 `now`(단조 시계 초)를 인자로 받는다. 단위 시험은 시각 값을 직접 넣어 3.0s 경계를 시험한다.
 - 링크 판정 주기는 SDD에서 50ms로 정하는 것을 가정한다. 통합 수준에서는 판정 지연 ≤ 판정 주기를 허용한다.
 - 예외: `DbSink`(전용 DB 스레드)의 단위 시험은 스레드 사이 동작이 대상이라 실제 스레드를 쓰고, 결과가 보일 때까지 짧게 반복 확인(sleep)한다. 판정은 시간 상한이 아니라 완료와 계수로 한다. 예: "막히지 않음"은 가짜 DB가 멈춘 채로 publish 1만 번이 끝나는 것, "바로 재접속"은 재접속 간격을 1시간으로 둬도 다시 접속하는 것, "간격 적용"은 알림의 다음 시도까지 시간(`retry_in`). 재접속 간격 자체는 `ReconnectSchedule`을 가짜 시계로 시험한다(TC-LOG-003-01~03). `LineSink`(전용 쓰기 스레드) 시험도 실제 스레드를 쓰지만 "막히지 않음"을 시간 상한(500ms)으로 본다.
+- 예외: DET `VideoServer`(SDD 10.5) 시험(TC-AI-005-05~11)은 소켓 버퍼, HTTP 거절, 핸드셰이크, 느린 HMI의 TCP 흐름 제어가 대상이라 실제 소켓(포트 0)과 실제 이벤트 루프·`asyncio.sleep`을 쓴다. 판정 주기는 주입한다(TC-AI-005-09는 0.2s, TC-AI-005-10은 ping과 프레임 늦음의 관계를 보려고 실제 2.0s). 판정은 가능한 한 순서·개수·끊김 여부로 하고, 시간 상한에는 시험 PC 부하 여유를 둔다. 판정 규칙 자체(`PingJudge`)와 10Hz 일정(`app.run`)은 가짜 시계로 시험한다(TC-AI-005-03·04, TC-AI-004-13·14).
 
 ### 2.3 이벤트 확인
 GW의 이벤트는 콜백이 아니라 반환값이다. 링크 전이는 `Gateway::take_transitions()`, 명령 사건은 `CommandTracker::take_events()`로 꺼낸다(SDD 4장·6.1). 단위 시험은 꺼낸 값을 확인한다. 이 값을 DB 행으로 바꾸는 것(`dblog::link_row`·`command_row`)은 TC-LOG-001 단위 시험이, 실제 DB 저장은 TC-LOG-001 통합 시험이 따로 검증한다.
@@ -265,7 +270,7 @@ GW의 이벤트는 콜백이 아니라 반환값이다. 링크 전이는 `Gatewa
 | 규칙 ⑨ | TC-COM-006-01 ~ 06 |
 | CRC 알고리즘 | TC-COM-002-02 |
 | TELEMETRY | TC-COM-001-01 ~ 04 |
-| DETECTION, ACK | TC-COM-002-01, 09, 11, 12, `Codec.REQ_QUAL_001_detection_matches_vectors`, `Codec.REQ_QUAL_001_ack_matches_vectors` |
+| DETECTION, ACK | TC-COM-002-01, 09, 11, 12, `Codec.REQ_QUAL_001_detection_matches_vectors`, `Codec.REQ_QUAL_001_ack_matches_vectors`, `test_REQ_QUAL_001_detection_matches_vector`, `test_REQ_QUAL_001_detection_length_must_match_count` (Python) |
 | 헤더·big-endian | `Frame.REQ_QUAL_001_*`, `Bytes.REQ_QUAL_001_*` |
 | COMMAND, HEARTBEAT (GW 송신) | TC-COM-007-01 (COMMAND 인코딩은 CMD TC에서 추가) |
 
@@ -625,6 +630,46 @@ U는 vitest(`state/video.ts`). 표본은 결과와 함께 표시한 시각(디�
 | TC ID | 수준 | 내용 | 기대 결과 | 테스트 |
 |---|---|---|---|---|
 | TC-PERF-002-01 | U | 표본 없음 / 지연 20·30·…·210ms 프레임 20개와 결과 없이 표시 1개, 21200ms에 판정 / 경계 12130 + 10000ms와 그 1ms 뒤 / 창이 모두 지난 뒤 | 모두 "—"·0 / 최근 10초 9개, p50 170·p95 210(최근접 순위), 결과 없이 1 / 9개, 그 뒤 8개(p50 170) / "—"·0 | `video.test.ts > REQ_PERF_002 latency p50 and p95 by nearest rank over the last 10s with the sample count and frames shown without results` |
+
+### 3.32 REQ-AI-004 프레임마다 DETECTION, 송신 규칙 (DET)
+
+U 수준의 시각은 가짜 시각(2.2)이다. 스텁 패턴은 SDD 10.3, 송신 규칙은 ICD 6.2다.
+
+| TC ID | 수준 | 내용 | 기대 결과 | 테스트 |
+|---|---|---|---|---|
+| TC-AI-004-01 | U | `to_detection`: 탐지기가 객체를 내지 않음 | count 0인 DETECTION, img_w·img_h는 프레임 크기 | `test_REQ_AI_004_empty_result_is_count_0` |
+| TC-AI-004-02 | U | 신뢰도 0.49996, 0.49994, 0.5, 1.0 | 반올림이 먼저: 0.49996은 5000으로 송신, 0.49994는 제외 | `test_REQ_AI_004_confidence_rounded_before_threshold` |
+| TC-AI-004-03 | U | 임계값을 넘는 객체 33개 이상(신뢰도 동률 포함) | 신뢰도 높은 32개, 동률은 탐지기 순서가 앞인 것 | `test_REQ_AI_004_keeps_top_32_by_confidence_ties_by_order` |
+| TC-AI-004-04 | U | 표 6-3에 없는 클래스 | class_id 255(UNKNOWN) | `test_REQ_AI_004_unknown_class_maps_to_255` |
+| TC-AI-004-05 | U | 이미지 밖으로 나간 박스, 자르면 너비 0인 박스 | 이미지 안으로 잘림, 너비·높이 0이면 제외 | `test_REQ_AI_004_box_clipped_to_image_and_zero_size_dropped` |
+| TC-AI-004-06 | U | 640 × 480이 아닌 JPEG 프레임 | img_w·img_h = JPEG 크기 | `test_REQ_AI_004_image_size_from_jpeg` |
+| TC-AI-004-07 | U | 같은 frame_id로 스텁을 두 번 실행 | 같은 결과 | `test_REQ_AI_004_stub_is_deterministic_by_frame_id` |
+| TC-AI-004-08 | U | 스텁 한 주기(50프레임)를 `to_detection`에 통과 | count 0 프레임, 표 6-3 네 값 모두, 0.30 객체는 송신 없음, 각 클래스가 10프레임(1.0s) 넘게 없다가 다시 나타남 | `test_REQ_AI_004_stub_pattern_covers_empty_classes_threshold_and_reappearance` |
+| TC-AI-004-09 | U | `jpeg_size`: baseline JPEG | SOF0의 너비·높이 | `test_REQ_AI_004_jpeg_size_reads_baseline_sof` |
+| TC-AI-004-10 | U | `jpeg_size`: SOI 없음, SOF 없음, progressive, 크기 0·4097 | 오류 | `test_REQ_AI_004_jpeg_size_rejects_invalid` |
+| TC-AI-004-11 | U | `FrameSource`: 파일 3개를 5번 읽음 | 이름 순서로 순환 | `test_REQ_AI_004_frame_source_cycles_files` |
+| TC-AI-004-12 | U | 기본 영상 `testdata/video/stub/` | 50장 모두 640 × 480 baseline, IF-04 메시지 1 MiB 이하 | `test_REQ_AI_004_stub_frames_are_valid_640x480` |
+| TC-AI-004-13 | U | DET 본체(`app.run`, 가짜 시계·소켓·영상 출력) | 0.1s마다 frame_id 0, 1, 2, …, 프레임마다 DETECTION 1개(seq 0부터), DETECTION과 영상 메시지의 frame_id·capture_ts 같음 | `test_REQ_AI_004_frames_every_100ms_from_frame_id_0` |
+| TC-AI-004-14 | U | DET 본체: 프레임 2와 3 사이 대기가 0.55s 늦게 끝남 | 프레임 3의 capture_ts 간격 650ms 뒤 다시 100ms(밀린 주기를 몰아 내지 않음), frame_id는 건너뛰지 않고 0~7 연속 | `test_REQ_AI_004_late_periods_skipped_without_frame_id` |
+| TC-AI-004-15 | I | 실제 DET → GW → IF-03 | `detection`의 frame_id가 연속, frame 3·15·35는 SDD 10.3 표에서 옮긴 리터럴 기대값과 같음, DETECTOR 링크 CONNECTED, 탐지 유실 0·오류 0 | `test_REQ_AI_004_det_detections_relayed_by_gw` |
+| TC-AI-004-16 | U | DET 본체: 프레임 4~7의 UDP 송신이 OSError | 10프레임 모두 내고 영상도 10개, stdout은 `send_error`·`send_ok` 한 줄씩 | `test_REQ_AI_004_send_error_does_not_stop_frames` |
+| TC-AI-004-17 | U | `to_detection`: 신뢰도 1e305, x·w 1e308, 음의 1e308 박스 | 예외 없음. 신뢰도 10000, 넘치는 박스는 이미지 끝까지 잘리거나 너비 0이라 제외 | `test_REQ_AI_004_overflowing_detector_values_do_not_stop_detection` |
+
+### 3.33 REQ-AI-005 IF-04 영상 송신, 느린 HMI 격리 (DET)
+
+| TC ID | 수준 | 내용 | 기대 결과 | 테스트 |
+|---|---|---|---|---|
+| TC-AI-005-01 | U | `video_message` | frame_id u32 BE + capture_ts u64 BE + JPEG (ICD 8.2) | `test_REQ_AI_005_video_message_format` |
+| TC-AI-005-02 | U | `LatestSlot`에 보내기 전 3개를 넣음 | 마지막 1개만 남고 앞의 2개는 버림 | `test_REQ_AI_005_latest_slot_keeps_only_newest` |
+| TC-AI-005-03 | U | `PingJudge`: 받은 것 없음 | 첫 판정 ping, 다음 판정 끊음 | `test_REQ_AI_005_ping_judge_pings_then_closes_without_reply` |
+| TC-AI-005-04 | U | `PingJudge`: ping 뒤 pong, 판정마다 받음 | 끊지 않음 | `test_REQ_AI_005_ping_judge_keeps_responsive_client` |
+| TC-AI-005-05 | U | 실제 서버(포트 0): `/video`가 아닌 경로 4개, 쿼리를 붙인 `/video` | HTTP 404, stderr에 `rejected 404` 4줄, 쿼리는 접속됨 | `test_REQ_AI_005_other_path_404` |
+| TC-AI-005-06 | U | 핸드셰이크를 끝내지 않은 TCP 연결 4개 뒤 WebSocket 접속, 하나를 닫은 뒤 다시 접속 | 5번째는 HTTP 503, 닫은 뒤에는 접속됨, stderr에 `rejected 503` 2줄 | `test_REQ_AI_005_fifth_connection_503_counting_handshaking` |
+| TC-AI-005-07 | U | 프레임을 낸 뒤 접속 | 접속 뒤에 낸 프레임부터 받음 | `test_REQ_AI_005_client_gets_only_frames_after_connect` |
+| TC-AI-005-08 | U | 핸드셰이크 뒤 소켓을 읽지 않는 HMI(수신 버퍼 4 KiB)와 정상 HMI, UDP 수신, 25프레임 | 10Hz 주기 유지(2.3~3.4s), DETECTION 25개 모두, 정상 HMI는 22개 이상을 순서대로 간격 0.5s 미만으로 받음, 영상과 DETECTION의 frame_id·capture_ts 같음, 읽지 않는 HMI 쪽 버림 20 이상 | `test_REQ_AI_005_stalled_client_does_not_delay_others_or_detection` |
+| TC-AI-005-09 | U | ping에 답하지 않는 HMI(짧은 판정 주기) | 판정 두 번 뒤 끊김 | `test_REQ_AI_005_unresponsive_client_closed_by_ping_timeout` |
+| TC-AI-005-10 | U | 계속 읽지만 느린 HMI 2개(20·30 KB/s, 수신 버퍼 4 KiB, ping에 바로 pong), 기본 영상 6초(60프레임), 실제 판정 주기 2.0s | 둘 다 끊기지 않음, ping 1번 이상 받음, 받은 프레임 10~59개(버림)·순서대로, 받은 프레임의 늦음(받은 시각 − capture_ts) 1.0s 이하 (PR #74 1차 리뷰 지적 1의 재현) | `test_REQ_AI_005_slow_reading_client_gets_latest_frames_and_stays_connected` |
+| TC-AI-005-11 | U | 요청을 보내지 않는 TCP 연결 하나가 있을 때 `stop()` | 1.0s 안에 끝남(`open_timeout` 10s를 기다리지 않음), stderr에 `server shutdown` | `test_REQ_AI_005_stop_does_not_wait_for_handshaking_connection` |
 
 ---
 

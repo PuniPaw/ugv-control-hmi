@@ -4,9 +4,9 @@
 |---|---|
 | 문서번호 | UGVC-SDD-001 |
 | 시스템 | AI 표적 탐지 기반 UGV 원격 관제 시스템 (가칭 UGVC) |
-| 버전 | v0.10.2 (초안) |
+| 버전 | v0.10.5 (초안) |
 | 작성일 | 2026-11-11 |
-| 관련 문서 | UGVC-SRS-001 v0.17, UGVC-ICD-001 v0.22, UGVC-STP-001 v0.41, ADR-001, ADR-002, ADR-003 |
+| 관련 문서 | UGVC-SRS-001 v0.17, UGVC-ICD-001 v0.22, UGVC-STP-001 v0.44, ADR-001, ADR-002, ADR-003, ADR-004 |
 
 ## 개정 이력
 
@@ -50,12 +50,15 @@
 | v0.10 | 2026-12-02 | HMI 영상 연결(SRS v0.17 REQ-AI-001·002, REQ-HMI-008, REQ-PERF-002, ICD v0.20 8장). 8.8 신설: IF-04 경계 검증 `parseFrame`(규칙 1~3), 순수 매칭 `state/video.ts`(짝 (frame_id, capture_ts), 결과 대기 32·보류 8·디코드 중 2, 도착 순서 `order`, 버림과 폐기 구분, 0.5s 기한은 50ms `videoTick`), 영상 상태, 박스 비율, 최근 10s 지연 p50·p95, 디코드·이미지 해제 주입, 영상 패널은 지도 위에 겹침. 연결 클래스를 IF-03·IF-04 공용 `WsConnection`(`net/wsConnection.ts`, 받은 메시지를 그대로 넘김)으로. 8.7: 탐지 노드 링크 LOST(CAUTION)·DEGRADED(ADVISORY), 신규 표적 `NEW_TARGET:<class>`(HMI 수신 시각 1.0s, `classSeenAt`) 추가, "이번 범위 밖" 문단 삭제. 시험 절을 8.9로. 9장 영상·탐지 매칭 버퍼 행 삭제 |
 | v0.10.1 | 2026-12-02 | PR #75 1차 리뷰 반영(ICD v0.21): 8.8 디코드 중 상한은 실제 디코드에 건다. 2개면 새 디코드를 시작하지 않고 디코드 대기(가장 최근 1개)에 두었다가 하나 끝나면 시작한다(전에는 도착마다 디코드를 시작하고 상태에서만 가장 앞을 버려, 디코드가 200ms를 넘으면 한 장도 표시되지 않음). 순수 전이가 시작할 디코드를 돌려주고(`Step.decode`) 영상 경로 `app/videoFeed.ts`(`VideoFeed`: 영상 연결, 상태, 디코드, 이미지 해제)가 그것만 시작한다. 경과 판정(보류 0.5s, 영상 수신 없음 1.0s, 지연 창 10s)은 단조 시계, 지연 값만 벽시계. `stop()`은 화면의 마지막 이미지도 해제. 첫 접속 중 "영상 접속 중"의 근거. 캔버스는 표시 프레임의 이미지가 바뀔 때만 그림. `receiveText` 삭제(시험 도우미로) |
 | v0.10.2 | 2026-12-02 | PR #75 2차 리뷰 반영(ICD v0.22): 8.8 닫힌 연결의 진행 중 디코드도 상한에 셈(`orphans`), 동기로 throw하는 decode도 실패로 끝냄, 표시 간격 문구를 평균과 짝지어 끝나는 동작으로 바로잡음(D > 1s면 틈에 영상 수신 없음), 다시 그리기는 `watchShownImage`(다중 소스 watch), `videoStopped`·`idleFeedView`. 8.3 폐기 문단을 `receiveMessage()`로 |
+| v0.10.3 | 2026-12-02 | 10장 DET 구조 신설(SRS v0.17 REQ-AI-004·005, ICD v0.20 6.2·8.1·8.2, ADR-004): 한 프로세스(`python -m ugvc_det`, asyncio 단일 스레드), 탐지기 자리(`Detector.detect`)와 그 밖의 송신 규칙(`to_detection`), frame_id만으로 정하는 스텁 패턴(5s 주기), 미리 만든 JPEG 50장(실행에 Pillow 불필요), IF-04 서버(HMI별 최신 1프레임, 접속 수 4는 TCP 수락부터, ping 판정 `PingJudge`). 1장 범위·2장 모듈 그림에 DET 추가 |
+| v0.10.4 | 2026-12-02 | 10장 PR #74 1차 리뷰 반영: 10.5 송신 태스크는 앞 프레임이 DET를 다 떠난 뒤(라이브러리 송신 버퍼 + 커널 송신 큐 SIOCOUTQ가 0)에만 슬롯에서 꺼냄(기본 버퍼에 수 초 분량이 쌓여 느린 HMI가 옛 프레임을 받고 ping이 밀려 끊기던 결함), DET 안에 머무는 늦음의 상한과 한계(HMI 쪽 수신 버퍼), 끊김 사유에 거절(404·503)·핸드셰이크 미완료·close code·`server shutdown`, `stop()`은 남은 연결을 바로 끊음, 두 번째 신호는 바로 종료. 10.2 반올림 전에 값을 잘라 넘침이 없음. 10.6 실제 소켓 시험은 판정 주기·대기 함수만 주입 |
+| v0.10.5 | 2026-12-02 | 10.5 PR #74 2차 리뷰 반영: 늦음 상한의 한계를 사실대로(HMI가 메시지를 늦게 비우면, 예: 브라우저 `onmessage`가 메인 스레드를 막으면 HMI 쪽에 옛 프레임이 쌓이고 ping이 밀려 끊김. 실제 Chromium 측정 인용, HMI 쪽 요구는 이슈 #79), 다른 PC의 HMI는 프레임마다 RTT·지연 ACK가 더해짐, 닫힌 소켓은 커널 큐를 보지 않음, 종료로 끊은 핸드셰이크 중 연결의 사유는 `server shutdown`, 두 번째 신호는 종료 코드 128 + 신호, 송신 대기도 주입한 대기 함수 |
 
 ---
 
 ## 1. 범위
 
-이 문서는 통신 게이트웨이(GW, C++17)의 내부 구조를 중심으로, 각 요구사항이 어느 모듈에서 어떻게 구현되는지 설명한다. SIM·DET(Python)는 공용 codec(`python/ugvc_proto`)과의 관계만 다룬다. HMI(Vue 3 + TypeScript)는 8장에서 다룬다.
+이 문서는 통신 게이트웨이(GW, C++17)의 내부 구조를 중심으로, 각 요구사항이 어느 모듈에서 어떻게 구현되는지 설명한다. SIM(Python)은 6.2, DET(Python)는 10장, HMI(Vue 3 + TypeScript)는 8장에서 다룬다.
 
 ## 2. 모듈 구조
 
@@ -72,8 +75,9 @@ flowchart LR
         gw --> dblog["dblog<br/>DB 행·스키마·재접속 시각"]
         dblog --> app
     end
-    subgraph PY["python/ · sim/"]
+    subgraph PY["python/ · sim/ · detector/"]
         proto["ugvc_proto<br/>codec·check_frame"] --> sim["ugvc_sim<br/>Simulator·Failsafe·app"]
+        proto --> det["ugvc_det<br/>탐지기 자리·스텁·IF-04"]
     end
     vectors[("testdata/vectors<br/>공용 바이트 벡터")] -.-> codec
     vectors -.-> proto
@@ -617,3 +621,88 @@ stateDiagram-v2
 | 항목 | 정할 때 |
 |---|---|
 | 영상-탐지 종단 지연 목표값 (TBD-01, HMI는 측정·표시만 함, 8.8) | 12월 3주 측정 후 |
+
+## 10. DET 구조 (REQ-AI-004·005, ICD 6.2·8.1·8.2, ADR-004)
+
+DET는 한 프로세스(`python -m ugvc_det`, `app.run`)다. asyncio 이벤트 루프 하나(단일 스레드)에서 10Hz 프레임 생성, IF-02 DETECTION 송신(UDP, GW 15002), IF-04 영상 서버(WebSocket, 8081 `/video`)가 함께 돈다. 스레드를 나누지 않으므로 프레임 번호·seq·접속 목록을 여러 실행 흐름이 공유하지 않는다. 두 인터페이스가 서로 막지 않는 것(ICD 8.1, ADR-001)은 "프레임 생성 쪽은 IF-04 송신을 기다리지 않는다"는 구조로 보장한다(아래 `publish`).
+
+```mermaid
+flowchart LR
+    src["FrameSource<br/>JPEG 파일 순환"] --> loop["app.run<br/>Schedule 10Hz"]
+    det["Detector.detect<br/>(교체 가능한 자리)"] --> loop
+    loop --> rules["to_detection<br/>ICD 6.2 송신 규칙"]
+    rules --> udp["IF-02 UDP<br/>DETECTION"]
+    loop --> pub["VideoServer.publish<br/>기다리지 않음"]
+    pub --> slot1["HMI 1<br/>LatestSlot → 송신 태스크"]
+    pub --> slot2["HMI 2..4<br/>LatestSlot → 송신 태스크"]
+```
+
+| 모듈 | 책임 | 주요 타입·함수 |
+|---|---|---|
+| `frames.py` | JPEG 파일 읽기, 크기 해석, 순환 재생 | `JpegFrame`, `jpeg_size`, `FrameSource` |
+| `detector.py` | 탐지기 자리와 그 밖의 송신 규칙(순수 함수) | `Detector`(Protocol), `RawObject`, `to_detection` |
+| `stub.py` | MVP 결정적 스텁 탐지기 | `StubDetector` |
+| `schedule.py` | 10Hz 예정 시각(SIM과 같은 규칙) | `Schedule` |
+| `video.py` | IF-04 메시지 형식, HMI별 최신 1프레임, ping 판정, WebSocket 서버 | `video_message`, `LatestSlot`, `PingJudge`, `VideoServer` |
+| `app.py` | 명령행, UDP 소켓, 프레임 루프 | `run`, `main` |
+
+### 10.1 프레임 루프 (REQ-AI-004, ICD 6.2)
+
+- 예정 시각은 `Schedule`(시작 시각부터 0.1s 간격, SIM `schedule.py`와 같은 규칙)이 정한다. 처리한 시각이 아니라 예정 시각에 더하므로 늦음이 쌓이지 않고, 한 주기 넘게 늦으면 밀린 주기를 몰아 내지 않고 지금부터 다시 잰다. 건너뛴 주기는 frame_id를 쓰지 않는다. `ugvc_sim`을 import하지 않으려고 같은 10줄짜리 클래스를 따로 둔다(DET가 SIM 패키지에 의존하지 않게).
+- 예정 시각마다: `FrameSource.next()`로 JPEG 하나 → capture_ts(DET 벽시계, epoch ms) → `Detector.detect(frame_id, frame)` → `to_detection`으로 DETECTION → UDP 송신 → 같은 frame_id·capture_ts로 IF-04 메시지를 `publish`. frame_id는 0부터 1씩(u32 순환), DETECTION seq는 따로 0부터 센다.
+- 시각(단조 시계, 벽시계)과 대기 함수는 `run`의 인자로 주입한다. 시험은 가짜 시계로 10Hz 순서와 늦은 주기 건너뛰기를 대기 없이 본다.
+- UDP 송신 실패(OSError)는 기록만 하고 계속 돈다(SIM `_Sender`와 같이 실패 시작·회복 때만 한 줄). GW가 없어도 영상은 계속 나가야 한다(ADR-001).
+
+### 10.2 탐지기 자리와 송신 규칙 (ADR-004)
+
+- **자리.** `Detector.detect(frame_id, frame) -> Sequence[RawObject]` 하나다. `RawObject`는 탐지기가 낸 그대로의 값(클래스 정수, 0~1 신뢰도 실수, 그 프레임 픽셀 좌표 실수 박스)이다. 다른 크기로 추론하는 모델은 이 자리 안에서 박스를 프레임 크기로 환산해 돌려준다.
+- **규칙은 자리 밖(`to_detection`, 순수 함수).** 순서: 신뢰도를 0~1로 자른 뒤 LSB로 반올림(0.5 올림) → 5000 미만 제외 → 표 6-3에 없는 클래스는 UNKNOWN(255) → 박스 가장자리를 정수 픽셀로 반올림하고 이미지 안으로 자름, 너비·높이가 0이면 제외 → 32개가 넘으면 신뢰도 높은 32개(같으면 탐지기 순서가 앞인 것). 보내는 순서는 신뢰도 내림차순이다. img_w·img_h는 그 JPEG에서 읽은 크기다. 탐지기를 바꿔도 이 규칙은 그대로다.
+- **탐지기 경계.** 탐지기가 낸 값은 믿지 않는다. NaN·inf가 있는 객체는 버리고, 유한하지만 곱하거나 더하면 넘치는 값(신뢰도 1e305, x + w = 1e308 + 1e308)도 반올림 전에 범위로 잘라 예외가 나지 않는다. 경계가 정수라 "자른 뒤 반올림"은 "반올림 뒤 자름"과 결과가 같다. 그 밖의 예외(`detect` 자체가 던지는 것)는 정한 규칙이 없어 DET를 끝낸다.
+- 반올림을 임계값보다 먼저 하므로 0.49996은 5000이 되어 나가고 0.49994는 나가지 않는다(ICD 6.2).
+
+### 10.3 스텁 탐지기 패턴 (ADR-004)
+
+`StubDetector`는 영상 내용을 보지 않고 frame_id만으로 결과를 낸다. 주기 50프레임(10Hz로 5초), k = frame_id mod 50, 박스는 640 × 480 기준 픽셀이다.
+
+| k | 내보내는 결과 (`to_detection` 뒤) | 탐지기가 내는 것 중 걸러지는 것 |
+|---|---|---|
+| 0–9 | count 0 (1.0초) | — |
+| 10–24 | PERSON 0.91, 박스가 오른쪽으로 프레임마다 12px 이동 | VEHICLE 0.30 (임계값 미만) |
+| 25–29 | count 0 | — |
+| 30–44 | VEHICLE 0.82(왼쪽으로 8px씩 이동), ARMORED_VEHICLE 0.67, UNKNOWN 0.55(표에 없는 클래스 9, 오른쪽 끝을 넘는 박스는 너비 40으로 잘림) | — |
+| 45–49 | count 0 | — |
+
+- 모든 클래스가 주기마다 1.0초 넘게 사라졌다가 다시 나타나므로, HMI는 5초마다 클래스별 신규 표적 경고(SRS 표 3-1)를 낸다. count 0인 프레임, 임계값 미만 객체, 표에 없는 클래스, 잘리는 박스가 모두 주기 안에 있어 시연과 통합 시험이 ICD 6.2의 모든 규칙을 지난다.
+- 실제 모델로 바꾸면 이 표의 값은 사라지고, 시험은 형식·범위·주기로 판정한다(ADR-004 결과).
+
+### 10.4 영상 원본 (JPEG 50장)
+
+- 기본 영상은 `testdata/video/stub/000.jpg`~`049.jpg`(640 × 480 baseline JPEG)이고 `FrameSource`가 이름 순서로 끝없이 순환한다(파일 끝에서 처음으로, frame_id는 이어서 증가, ICD 6.2). 장 수가 스텁 주기와 같아 k번째 그림에 스텁의 k번째 박스 자리 도형이 그려져 있다. 그래서 HMI의 박스가 그림 위 도형에 겹친다. `--frames DIR`로 다른 JPEG 폴더를 재생할 수 있다.
+- **외부 패키지를 실행에 쓰지 않으려고 미리 만든 파일을 둔다.** 실행 중 JPEG를 만들려면 Pillow 같은 이미지 라이브러리가 필요하고, 순수 Python 인코더는 640 × 480을 10Hz로 만들기에 느리다. 파일은 개발 도구 `tools/gen_det_frames.py`(Pillow 사용, 실행 의존성 아님)로 만들며, 스텁 패턴을 바꾸면 다시 만든다.
+- img_w·img_h는 파일 이름이나 설정이 아니라 JPEG의 SOF0 표식에서 읽는다(`jpeg_size`). 그래서 DETECTION의 크기가 IF-04 JPEG 크기와 어긋날 수 없다(ICD 6.2). 시작할 때 모든 파일을 읽어 baseline이 아니거나 크기가 1~4096 밖이거나 IF-04 메시지가 1 MiB를 넘을 파일이 있으면 실행 전에 오류로 끝낸다(ICD 8.2).
+- DET 실행 의존성은 `websockets`(IF-04 서버) 하나다. 통합 시험이 이미 쓰는 패키지이고 순수 Python이다.
+
+### 10.5 IF-04 영상 서버 (REQ-AI-005, ICD 8.1·8.2)
+
+- **형식.** 메시지 하나 = 바이너리 프레임 하나 = frame_id u32 BE + capture_ts u64 BE + JPEG(`video_message`).
+- **경로·접속 수.** `websockets` 서버의 `process_request`에서 경로만 비교해(쿼리 무시) 다른 경로는 404, 접속 수가 4를 넘으면 503으로 답한다. 접속 수는 연결 객체가 TCP를 수락할 때(`connection_made`) 세고 닫힐 때(`connection_lost`) 뺀다. 그래서 핸드셰이크 중인 연결도 센다(ICD 8.1).
+- **느린 HMI 격리(`LatestSlot`).** HMI마다 슬롯 하나와 송신 태스크 하나를 둔다. `publish`는 모든 슬롯에 새 메시지를 넣기만 하고(대기 중이던 것은 버림) 기다리지 않는다. 프레임 루프·UDP 송신·다른 HMI는 영향을 받지 않는다. 접속 전에 낸 프레임은 슬롯이 없으므로 보내지 않는다.
+- **"보내지 못한 프레임"은 DET를 떠나지 않은 프레임이다.** 송신 태스크는 슬롯에서 하나를 꺼내 `send`한 뒤, 그 프레임이 DET를 다 떠날 때까지(`unsent_bytes` = 라이브러리 송신 버퍼 + 커널 송신 큐, Linux `SIOCOUTQ`가 0) 10ms 간격으로(주입한 대기 함수) 기다렸다가 다음 것을 꺼낸다. 이미 닫힌 소켓(fd −1)은 커널 큐를 보지 않는다. 커널 송신 큐는 HMI가 받았다고 응답(ACK)하지 않은 바이트다. 이렇게 하지 않으면 `send`가 라이브러리(32 KiB)·커널 송신 버퍼에 바로 넣고 돌아와 슬롯이 늘 비고, 느린 HMI에는 수 초 분량의 옛 프레임이 쌓여 차례로 가며, ping도 그 뒤로 밀려 응답하는 HMI가 ping timeout으로 끊긴다(PR #74 1차 리뷰 지적 1: 30 KB/s로 읽는 HMI가 늦음 3.3s 뒤 9s에 끊김).
+- **늦음 상한.** 그래서 HMI마다 DET 안의 프레임은 "보내는 중 1개 + 슬롯 1개"뿐이다. HMI가 받는 프레임이 DET에서 기다린 시간은 앞 프레임의 전송 시간 + 그 프레임 자신의 전송 시간 + 10ms 이하다(전송 시간 = 프레임 크기 ÷ HMI가 읽는 속도). ping은 보내는 중인 프레임 하나 뒤에만 밀린다. 기본 영상(약 5 KB)을 20·30 KB/s로 읽는 HMI는 끊기지 않고, 받은 프레임의 늦음(HMI 수신 버퍼 4 KiB 포함)이 각각 약 0.7s·0.45s다(TC-AI-005-10은 1.0s 이하로 판정). **한계:**
+  - HMI 쪽 커널이 이미 받아 ACK한 바이트(HMI 수신 버퍼, 브라우저 내부 대기열)는 DET가 보지 못한다. 그래서 HMI가 메시지를 늦게 비우면 이 격리가 작동하지 않는다. 옛 프레임이 HMI 쪽에 쌓여 늦음이 계속 커지고, ping도 그 뒤에 밀려 수 초 뒤 `ping timeout`으로 끊긴다. 실제 Chromium에서 `onmessage`가 메시지마다 메인 스레드를 300ms 막으면 늦음이 최대 13.6s까지 커지고 21s에 끊겼다(1000ms면 36s, 41s에 끊김, 막지 않으면 늦음 2ms, PR #74 2차 리뷰). HMI는 IF-04 메시지를 받는 즉시 검증·디코드 대기열(ICD 8.2·8.3, 디코드 중 2개 상한)로 넘기고 메인 스레드를 오래 막지 않아야 한다(HMI 쪽 요구, 이슈 #79). TC-AI-005-10이 HMI 수신 버퍼를 4 KiB로 줄이는 것도 이 경우를 DET 시험에서 빼기 위해서다. ICD 8.1 문구("소켓을 읽는 HMI는…")를 규범으로 더 좁힐지는 사용자 결정 대기다.
+  - 커널 송신 큐는 HMI가 ACK할 때 줄어든다. 그래서 프레임마다 왕복 시간(RTT)과 HMI 쪽 지연 ACK(Linux 약 40ms, Windows 최대 200ms)가 더해진다. 같은 PC(loopback)에서는 차이가 없지만, 다른 PC의 HMI(`--video-host 0.0.0.0`)는 빨리 읽어도 프레임을 건너뛸 수 있다. 원격 배치는 12월 3주 지연 측정 때 실측하고, 필요하면 보내지 않은 바이트만 세는 `SIOCOUTQNSD`를 검토한다.
+  - `SIOCOUTQ`가 없는 플랫폼에서는 라이브러리 송신 버퍼만 본다.
+- **ping 판정(`PingJudge`, 순수 상태 기계).** 연결마다 2.0초 주기 태스크가 판정한다: 직전 판정 뒤 받은 것이 있으면 통과, 없고 아직 ping을 보내지 않았으면 ping, ping을 보낸 뒤에도 받은 것이 없으면 끊음. HMI가 보낸 메시지(무시함)와 pong이 모두 "받은 것"이다. ping 송신은 판정 태스크와 따로 돌려, 막힌 연결에 쓰기를 기다리느라 판정이 멈추지 않게 한다. `websockets`의 내장 keepalive는 끄고(내장은 받은 것과 무관하게 ping 주기를 정한다) 이 판정만 쓴다. 판정 주기와 대기 함수는 주입하므로 시험은 짧은 판정 주기로 끊김까지 확인한다.
+- **끊기.** 판정으로 끊을 때는 GW(7장)와 같이 close 프레임 없이 TCP를 닫는다(막힌 HMI에는 close 프레임도 닿지 않는다). 수락한 연결이 닫힐 때마다 사유를 stderr에 한 줄 쓴다: `ping timeout`, `send error: ...`, `closed by HMI (code N)`, `closed by DET (code N)`(라이브러리가 닫음: 1009 등), `connection lost`, `server shutdown`(종료로 끊은 핸드셰이크 중 연결 포함), 그리고 `_handle`에 들어가지 못한 연결의 `rejected 404 (경로)`, `rejected 503 (over 4 connections)`, `handshake not completed`(요청 전에 끊김 또는 `websockets`의 핸드셰이크 기한 `open_timeout` 10s).
+- **종료.** `stop()`은 새 연결을 받지 않고 남은 연결(핸드셰이크 중 포함)을 모두 바로 끊는다. 핸드셰이크 중인 연결의 `open_timeout`을 기다리지 않는다. 첫 SIGINT·SIGTERM은 이 정상 종료를, 두 번째 신호는 바로 종료(종료 코드 128 + 신호 번호)를 한다.
+- 기본 주소는 127.0.0.1:8081이고 `--video-host`·`--video-port`로 바꾼다. 포트 0이면 OS가 고른 포트를 시작 메시지(`IF-04 ws://<host>:<port>/video`, stderr)로 알린다(통합 시험용, GW IF-03과 같은 방식).
+
+### 10.6 시험
+
+| 대상 | 방법 |
+|---|---|
+| `to_detection`, `StubDetector`, `jpeg_size`, `FrameSource` | 순수 함수. 반올림·임계값 경계, 상위 32개와 동률, 클래스 매핑, 박스 자르기, 스텁 패턴(주기 안에 count 0·네 클래스·임계값 미만·1초 넘는 부재 뒤 재등장), 실제 JPEG 50장의 크기 |
+| `app.run` | 가짜 단조 시계·벽시계·대기 함수, 가짜 UDP 소켓·영상 출력으로 10Hz frame_id 순서, 프레임마다 DETECTION 하나, 두 인터페이스의 frame_id·capture_ts 일치, 늦은 주기 건너뛰기 |
+| `LatestSlot`, `PingJudge`, `video_message` | 순수 로직. 최신 1개만 남음, 무응답이면 ping 뒤 끊음, 응답하면 유지 |
+| `VideoServer` | 실제 소켓(포트 0)과 실제 이벤트 루프(STP 2.2 예외): 404·거절 기록, 핸드셰이크 중 연결 포함 5번째 503, 접속 뒤 프레임만, 읽지 않는 HMI(수신 버퍼 4 KiB)가 있어도 다른 HMI·DETECTION이 10Hz, 20·30 KB/s로 읽는 HMI가 끊기지 않고 최신 프레임을 받음(실제 판정 주기 2.0s), 짧은 판정 주기로 무응답 HMI 끊김, 핸드셰이크 중 연결이 있어도 바로 종료 |
+| DET → GW | 통합 시험: 실제 GW와 DET 프로세스, GW IF-03 `detection` 중계·DETECTOR 링크 CONNECTED·오류 없음 |
