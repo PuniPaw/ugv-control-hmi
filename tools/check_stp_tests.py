@@ -2,7 +2,7 @@
 """STP(docs/04_STP.md)의 "테스트" 열에 적힌 이름이 실제로 존재하는지 확인한다 (STP 2.7: TC와 테스트 1:1).
 
 - C++: `Suite.REQ_...` 이름을 gtest 실행 파일의 --gtest_list_tests 출력과 비교
-- Python: `test_REQ_...` 이름을 `pytest --collect-only`가 python/ sim/ tests/ 에서 모은 실제 시험과 비교
+- Python: `test_REQ_...` 이름을 `pytest --collect-only`가 python/ sim/ detector/ tests/ 에서 모은 실제 시험과 비교
   (클래스 메서드·async 시험도 포함, 매개변수 `[...]`는 뗀다)
 - TypeScript(HMI): `<파일>.test.ts > <시험 이름>`을 `vitest list --json`이 낸 실제 시험 목록과 비교
   (정규식으로 it("...")를 찾지 않는다: 따옴표 종류, test(), it.each 등을 놓치지 않도록. hmi/에서 npm install 필요)
@@ -148,8 +148,8 @@ def gtest_names(binary: str) -> set[str]:
 
 def pytest_names() -> set[str]:
     """pytest가 수집한 시험 함수 이름 (nodeid의 마지막 부분, 매개변수 [...] 제외)"""
-    env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(ROOT / "python"), str(ROOT / "sim")])}
-    out = run_list([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "python", "sim", "tests"],
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(ROOT / "python"), str(ROOT / "sim"), str(ROOT / "detector")])}
+    out = run_list([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "python", "sim", "detector", "tests"],
                    ROOT, "pytest 설치 확인 (pip install pytest websockets)", env)
     names = {line.split("::")[-1].split("[")[0] for line in out.splitlines() if "::" in line}
     if not names:
