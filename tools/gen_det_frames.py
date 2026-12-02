@@ -17,7 +17,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "python"), str(ROOT / "detector")]
 
 from ugvc_proto.detection import ClassId  # noqa: E402
+from ugvc_det.detector import CONFIDENCE_THRESHOLD_LSB  # noqa: E402
 from ugvc_det.stub import PERIOD, pattern  # noqa: E402
+from ugvc_proto.detection import CONFIDENCE_SCALE  # noqa: E402
 
 W, H = 640, 480
 BACKGROUND = (38, 44, 52)
@@ -37,7 +39,7 @@ def _dim(color: tuple[int, int, int]) -> tuple[int, int, int]:
 
 def _draw_object(d: ImageDraw.ImageDraw, o, x: int, y: int, w: int, h: int) -> None:
     color = COLORS.get(o.class_id, UNLISTED_COLOR)
-    if o.confidence < 0.5:
+    if o.confidence * CONFIDENCE_SCALE < CONFIDENCE_THRESHOLD_LSB:
         color = _dim(color)
     box = (x, y, x + w, y + h)
     if o.class_id == ClassId.PERSON:

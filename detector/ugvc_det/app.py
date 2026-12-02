@@ -70,21 +70,20 @@ async def run(source: FrameSource, detector: Detector, send_datagram: Callable[[
     건너뛴 주기는 frame_id를 쓰지 않는다 (ICD 6.2). 송신(UDP)과 publish는 기다리지 않는다.
     """
     schedule = Schedule(clock(), period_s)
-    frame_id = detection_seq = sent = 0
+    sent = 0  # 낸 프레임 수. frame_id와 DETECTION seq는 둘 다 0부터 프레임마다 1씩이라 이 값의 u32 순환과 같다
     while (stop is None or not stop.is_set()) and (count is None or sent < count):
         now = clock()
         if now < schedule.due:
             await sleep(min(schedule.due - now, 0.1))  # 0.1s마다 stop을 확인한다
             continue
+        frame_id = seq = sent & 0xFFFFFFFF
         frame = source.next()
         capture_ts = epoch_ms()
         detection = to_detection(frame_id, capture_ts, frame, detector.detect(frame_id, frame))
-        send_datagram(encode_frame(MsgType.DETECTION, detection_seq, epoch_ms(), detection.to_payload()))
+        send_datagram(encode_frame(MsgType.DETECTION, seq, epoch_ms(), detection.to_payload()))
         publish(video_message(frame_id, capture_ts, frame.jpeg))
         if verbose:
             _emit({"type": "frame", "frame_id": frame_id, "capture_ts": capture_ts, "count": len(detection.objects)})
-        frame_id = (frame_id + 1) & 0xFFFFFFFF
-        detection_seq = (detection_seq + 1) & 0xFFFFFFFF
         sent += 1
         schedule.advance(now)
     return sent
@@ -101,8 +100,16 @@ async def _amain(a: argparse.Namespace, source: FrameSource, gw_addr: tuple[str,
     print(f"IF-04 ws://{a.video_host}:{server.port}/video", file=sys.stderr, flush=True)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
+
+    def on_signal(sig: int) -> None:
+        """첫 신호는 정상 종료(stop), 두 번째 신호는 기본 동작으로 바로 끝낸다 (1차 리뷰 지적 4)."""
+        if stop.is_set():
+            loop.remove_signal_handler(sig)
+            signal.raise_signal(sig)
+        stop.set()
+
     for sig in (signal.SIGINT, signal.SIGTERM):
-        loop.add_signal_handler(sig, stop.set)
+        loop.add_signal_handler(sig, on_signal, sig)
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.setblocking(False)
         try:

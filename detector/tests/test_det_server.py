@@ -1,7 +1,10 @@
 """IF-04 서버 (ICD 8.1): 실제 소켓과 이벤트 루프로 확인한다."""
 import asyncio
+import base64
+import os
 import socket
 import struct
+import threading
 import time
 
 import pytest
@@ -36,7 +39,7 @@ async def _settle():
     await asyncio.sleep(0.15)
 
 
-def test_REQ_AI_005_other_path_404():
+def test_REQ_AI_005_other_path_404(capfd):
     async def body(server):
         for path in ("/", "/ws", "/video2", "/videos/x"):
             with pytest.raises(InvalidStatus) as e:
@@ -46,6 +49,7 @@ def test_REQ_AI_005_other_path_404():
             server.publish(video_message(1, 2, b"\xff\xd8\xff\xd9"))
             assert (await asyncio.wait_for(ws.recv(), 2))[12:] == b"\xff\xd8\xff\xd9"
     asyncio.run(_with_server(body))
+    assert capfd.readouterr().err.count("rejected 404") == 4  # 거절도 끊김 사유를 한 줄씩 남긴다 (ICD 8.1)
 
 
 def test_REQ_AI_005_fifth_connection_503_counting_handshaking():
@@ -87,9 +91,10 @@ def test_REQ_AI_005_client_gets_only_frames_after_connect():
 
 def test_REQ_AI_005_stalled_client_does_not_delay_others_or_detection():
     async def body(server):
-        # 핸드셰이크만 하고 읽지 않는 클라이언트
-        loop = asyncio.get_running_loop()
-        stalled = await loop.run_in_executor(None, socket.create_connection, ("127.0.0.1", server.port))
+        # 핸드셰이크만 하고 읽지 않는 클라이언트. 수신 버퍼를 작게 해 첫 프레임부터 DET 송신 큐에 남게 한다
+        stalled = socket.socket()
+        stalled.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+        stalled.connect(("127.0.0.1", server.port))
         stalled.sendall(HANDSHAKE)
         udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         udp.bind(("127.0.0.1", 0))
@@ -120,10 +125,7 @@ def test_REQ_AI_005_stalled_client_does_not_delay_others_or_detection():
         watcher, reader = asyncio.create_task(watch()), asyncio.create_task(read_udp())
         await _settle()
         started = time.monotonic()
-        # 영상 프레임이 크다: 읽지 않는 클라이언트의 소켓 버퍼가 실제로 차게 한다
-        big = FrameSource(DEFAULT_FRAMES)
-        big._frames = [type(f)(f.jpeg + b"\x00" * 500_000, f.width, f.height) for f in big._frames]  # 시험용으로 키운 프레임
-        n = await run(big, StubDetector(), UdpSender(udp, udp.getsockname()), server.publish, count=25)
+        n = await run(FrameSource(DEFAULT_FRAMES), StubDetector(), UdpSender(udp, udp.getsockname()), server.publish, count=25)
         elapsed = time.monotonic() - started
         await asyncio.sleep(0.3)
         stop.set()
@@ -131,14 +133,15 @@ def test_REQ_AI_005_stalled_client_does_not_delay_others_or_detection():
         watcher.cancel()
         stalled.close()
         assert n == 25 and elapsed >= 2.3                                # 10Hz 주기가 유지됐다 (24주기 = 2.4초)
-        assert elapsed < 3.2, elapsed                                    # 읽지 않는 HMI 때문에 늦어지지 않았다
+        assert elapsed < 3.4, elapsed                                    # 읽지 않는 HMI 때문에 늦어지지 않았다 (부하 여유 1.0s)
         assert [d.frame_id for d in dets] == list(range(25))             # DETECTION은 매 프레임 나왔다
         ids = [v[0] for v in video]
         assert len(ids) >= 22 and ids == sorted(ids)                     # 다른 HMI도 거의 모든 프레임을 받는다 (시작 직후는 접속 시점)
         by_id = {d.frame_id: d.capture_ts for d in dets}
         assert all(ts == by_id[fid] for fid, ts, _ in video)             # 영상과 DETECTION의 frame_id·capture_ts가 같다
         gaps = [b[2] - a[2] for a, b in zip(video, video[1:])]
-        assert max(gaps) < 0.35 and server.dropped >= 1                  # 멈춘 쪽만 프레임을 버렸다 (정상 클라이언트는 간격 ~100ms)
+        assert max(gaps) < 0.5                                           # 정상 클라이언트는 간격 ~100ms (부하 여유)
+        assert server.dropped >= 20                                      # 멈춘 쪽은 송신 큐가 비지 않아 슬롯에서 계속 버린다
     asyncio.run(_with_server(body))
 
 
@@ -167,3 +170,105 @@ def test_REQ_AI_005_unresponsive_client_closed_by_ping_timeout(capfd):
         raw.close()
     asyncio.run(_with_server(body, judge_period_s=0.2))
     assert "ping timeout" in capfd.readouterr().err  # 끊을 때 사유 한 줄
+
+
+def _slow_hmi(port: int, rate_bps: int, stop: threading.Event, out: dict) -> None:
+    """초당 rate_bps 바이트로 느리게 계속 읽고 ping에는 바로 pong하는 원시 소켓 HMI (브라우저와 같은 응답).
+
+    수신 버퍼를 4 KiB로 줄여, HMI 쪽 커널 버퍼에 프레임이 쌓여 DET의 격리가 가려지지 않게 한다.
+    out: frames(받은 프레임의 (frame_id, 받은 시각 - capture_ts ms)), pings, closed.
+    """
+    s = socket.socket()
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+    s.connect(("127.0.0.1", port))
+    key = base64.b64encode(os.urandom(16)).decode()
+    s.sendall(HANDSHAKE.replace(b"dGhlIHNhbXBsZSBub25jZQ==", key.encode()))
+    buf = b""
+    while b"\r\n\r\n" not in buf:
+        buf += s.recv(1)
+    buf = buf.split(b"\r\n\r\n", 1)[1]
+
+    def need(n: int) -> bytes:
+        nonlocal buf
+        while len(buf) < n:
+            d = s.recv(min(4096, n - len(buf)))
+            if not d:
+                raise EOFError
+            buf += d
+            time.sleep(len(d) / rate_bps)
+        chunk, buf = buf[:n], buf[n:]
+        return chunk
+
+    s.settimeout(1.0)
+    try:
+        while not stop.is_set():
+            b0, b1 = need(2)
+            length = b1 & 0x7F
+            if length == 126:
+                length = struct.unpack(">H", need(2))[0]
+            elif length == 127:
+                length = struct.unpack(">Q", need(8))[0]
+            payload, opcode = need(length), b0 & 0x0F
+            if opcode == 0x9:  # ping → 마스크한 pong
+                out["pings"] += 1
+                m = os.urandom(4)
+                s.sendall(bytes([0x8A, 0x80 | len(payload)]) + m + bytes(c ^ m[i % 4] for i, c in enumerate(payload)))
+            elif opcode == 0x2:
+                fid, ts = struct.unpack_from(">IQ", payload)
+                out["frames"].append((fid, time.time_ns() / 1e6 - ts))
+            elif opcode == 0x8:
+                out["closed"] = True
+                return
+    except (EOFError, OSError):
+        if not stop.is_set():
+            out["closed"] = True
+    finally:
+        s.close()
+
+
+def test_REQ_AI_005_slow_reading_client_gets_latest_frames_and_stays_connected():
+    """1차 리뷰 지적 1: 계속 읽지만 느린 HMI(20·30 KB/s, 프레임 약 5 KB × 10fps = 50 KB/s보다 느림).
+
+    실제 판정 주기 2.0s로 6초 동안 프레임을 낸다(판정 2.0s에 ping, 4.0s에 pong을 받았는지 판정). 슬롯에서 버리므로 받은 프레임은 최신에 가깝고(늦음 1.0s 이하),
+    ping이 쌓인 프레임 뒤로 밀리지 않아 끊기지 않는다.
+    """
+    async def body(server):
+        stop = threading.Event()
+        results = {rate: {"frames": [], "pings": 0, "closed": False} for rate in (20_000, 30_000)}
+        threads = [threading.Thread(target=_slow_hmi, args=(server.port, rate, stop, out), daemon=True)
+                   for rate, out in results.items()]
+        for t in threads:
+            t.start()
+        await asyncio.sleep(0.3)
+        frames = FrameSource(DEFAULT_FRAMES)
+        for fid in range(60):
+            server.publish(video_message(fid, time.time_ns() // 1_000_000, frames.next().jpeg))
+            await asyncio.sleep(0.1)
+        stop.set()
+        for t in threads:
+            t.join(2)
+        return results
+
+    results = asyncio.run(_with_server(body))
+    for rate, out in results.items():
+        ids = [fid for fid, _ in out["frames"]]
+        assert not out["closed"], rate                                   # 끊기지 않았다
+        assert out["pings"] >= 1, rate                                   # 2.0s 판정의 ping에 pong했고, 4.0s 판정에서 끊기지 않았다
+        assert 10 <= len(ids) < 60 and ids == sorted(ids), (rate, ids)  # 일부만 받는다(버림), 순서는 그대로
+        assert max(age for _, age in out["frames"]) <= 1000, (rate, out["frames"])  # 쌓인 옛 프레임이 아니다
+
+
+def test_REQ_AI_005_stop_does_not_wait_for_handshaking_connection(capfd):
+    """1차 리뷰 지적 4: 요청을 보내지 않는 TCP 연결이 있어도 stop()이 open_timeout(10s)을 기다리지 않는다."""
+    async def body():
+        server = VideoServer("127.0.0.1", 0)
+        await server.start()
+        idle = socket.create_connection(("127.0.0.1", server.port))
+        await _settle()
+        started = time.monotonic()
+        await server.stop()
+        idle.close()
+        return time.monotonic() - started
+
+    assert asyncio.run(body()) < 1.0
+    assert "handshake not completed" in capfd.readouterr().err

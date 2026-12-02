@@ -62,3 +62,15 @@ def test_REQ_AI_004_image_size_from_jpeg():
     d = to_detection(0, 1, small, [_obj(x=300, y=190, w=100, h=100)])
     assert (d.img_w, d.img_h) == (320, 200)
     assert [(o.x, o.y, o.w, o.h) for o in d.objects] == [(300, 190, 20, 10)]  # 박스는 JPEG 크기 기준으로 자른다
+
+
+def test_REQ_AI_004_overflowing_detector_values_do_not_stop_detection():
+    """1차 리뷰 지적 5: 유한하지만 곱하거나 더하면 넘치는 값(1e305 × 10000, 1e308 + 1e308)도 예외 없이 처리한다."""
+    d = _det([
+        _obj(conf=1e305),                    # 1.0으로 잘림 → 10000
+        _obj(x=1e308, y=10, w=1e308, h=10),         # 오른쪽 밖 → 너비 0이라 버림
+        _obj(x=-1e308, y=-1e308, w=1e308, h=1e308),  # 왼쪽 위 밖 → 너비·높이 0이라 버림
+        _obj(x=10, y=10, w=1e308, h=1e308),         # 오른쪽 아래가 넘침 → 이미지 끝까지
+    ])
+    assert [(o.confidence, o.x, o.y, o.w, o.h) for o in d.objects] == [
+        (10000, 10, 10, 20, 20), (9000, 10, 10, 630, 470)]

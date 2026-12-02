@@ -45,12 +45,19 @@ def _class_id(raw: int) -> int:
         return int(ClassId.UNKNOWN)
 
 
+def _clamp(v: float, hi: int) -> float:
+    return min(max(v, 0.0), float(hi))
+
+
 def _clip_box(o: RawObject, img_w: int, img_h: int) -> tuple[int, int, int, int] | None:
-    """가장자리를 정수 픽셀로 반올림하고 이미지 안으로 자른다. 자른 뒤 너비나 높이가 0이면 None."""
-    x0 = min(max(_round_half_up(o.x), 0), img_w)
-    y0 = min(max(_round_half_up(o.y), 0), img_h)
-    x1 = min(max(_round_half_up(o.x + o.w), 0), img_w)
-    y1 = min(max(_round_half_up(o.y + o.h), 0), img_h)
+    """가장자리를 이미지 안으로 자르고 정수 픽셀로 반올림한다. 자른 뒤 너비나 높이가 0이면 None.
+
+    경계가 정수라 "자른 뒤 반올림"은 "반올림 뒤 자름"과 같다. 먼저 자르므로 x + w가 inf로 넘쳐도 반올림이 실패하지 않는다.
+    """
+    x0 = _round_half_up(_clamp(o.x, img_w))
+    y0 = _round_half_up(_clamp(o.y, img_h))
+    x1 = _round_half_up(_clamp(o.x + o.w, img_w))
+    y1 = _round_half_up(_clamp(o.y + o.h, img_h))
     if x1 - x0 <= 0 or y1 - y0 <= 0:
         return None
     return x0, y0, x1 - x0, y1 - y0
@@ -66,7 +73,7 @@ def to_detection(frame_id: int, capture_ts: int, frame: JpegFrame, raw: Sequence
     for o in raw:
         if not all(math.isfinite(v) for v in (o.confidence, o.x, o.y, o.w, o.h)):
             continue  # 탐지기 경계: 유한하지 않은 값은 객체를 버린다
-        conf = min(max(_round_half_up(o.confidence * CONFIDENCE_SCALE), 0), CONFIDENCE_SCALE)
+        conf = _round_half_up(min(max(o.confidence, 0.0), 1.0) * CONFIDENCE_SCALE)  # 먼저 0~1로 잘라 넘침이 없다
         if conf < CONFIDENCE_THRESHOLD_LSB:
             continue
         box = _clip_box(o, frame.width, frame.height)

@@ -9,22 +9,17 @@ import websockets
 
 from conftest import REPO, ws_url
 
-sys.path.insert(0, str(REPO / "detector"))  # 시험 PC의 PYTHONPATH에 detector가 없어도 기대값을 만들 수 있게
-
-from ugvc_det.detector import to_detection
-from ugvc_det.frames import JpegFrame
-from ugvc_det.stub import StubDetector
-from ugvc_proto.detection import ClassId
-
 FRAMES = 40  # 4초: 스텁 패턴(50프레임)의 객체 있는 구간 둘(10~24, 30~44)이 모두 들어온다
 
-
-def _expected_json(frame_id: int) -> list[dict]:
-    """스텁이 낸 결과를 GW가 IF-03으로 중계하는 모양(class 이름, conf = LSB / 1e4)으로 쓴 기대값."""
-    frame = JpegFrame(b"", 640, 480)
-    det = to_detection(frame_id, 0, frame, StubDetector().detect(frame_id, frame))
-    return [{"class": ClassId(o.class_id).name, "conf": o.confidence / 1e4, "x": o.x, "y": o.y, "w": o.w, "h": o.h}
-            for o in det.objects]
+# 스텁 패턴(SDD 10.3)에서 손으로 옮긴 기대값. 시험 대상인 `to_detection`·`StubDetector`로 만들지 않는다(1차 리뷰 지적 8).
+# GW가 IF-03으로 중계하는 모양: class 이름, conf = LSB / 1e4, 정수 픽셀 박스. 신뢰도 내림차순
+EXPECTED = {
+    3: [],                                                                          # count 0
+    15: [{"class": "PERSON", "conf": 0.91, "x": 140, "y": 140, "w": 60, "h": 160}],  # VEHICLE 0.30은 임계값 미만
+    35: [{"class": "VEHICLE", "conf": 0.82, "x": 320, "y": 260, "w": 140, "h": 90},
+         {"class": "ARMORED_VEHICLE", "conf": 0.67, "x": 60, "y": 300, "w": 160, "h": 100},
+         {"class": "UNKNOWN", "conf": 0.55, "x": 600, "y": 60, "w": 40, "h": 70}],     # 클래스 9 → UNKNOWN, 너비 70 → 40
+}
 
 
 def test_REQ_AI_004_det_detections_relayed_by_gw(gateway):
@@ -57,9 +52,8 @@ def test_REQ_AI_004_det_detections_relayed_by_gw(gateway):
     assert all(d["img_w"] == 640 and d["img_h"] == 480 for d in dets)
     ts = [d["capture_ts"] for d in dets]
     assert ts == sorted(ts) and 0.8 < (ts[-1] - ts[0]) / (len(ts) - 1) / 100 < 1.2  # 평균 100ms 간격
-    for fid in (3, 15, 35):  # count 0, PERSON(임계값 미만 VEHICLE은 없음), VEHICLE·ARMORED_VEHICLE·UNKNOWN(잘림)
-        assert dets[fid]["objects"] == _expected_json(fid), fid
-    assert dets[3]["objects"] == [] and len(dets[15]["objects"]) == 1 and len(dets[35]["objects"]) == 3
+    for fid, objects in EXPECTED.items():
+        assert dets[fid]["objects"] == objects, fid
     detector_links = [m["data"]["state"] for m in msgs if m["type"] == "link_status" and m["data"]["source"] == "DETECTOR"]
     assert detector_links and detector_links[-1] == "CONNECTED"
     stats = [m["data"] for m in msgs if m["type"] == "stats" and m["data"]["source"] == "DETECTOR"][-1]

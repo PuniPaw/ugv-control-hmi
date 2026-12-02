@@ -4,9 +4,9 @@
 |---|---|
 | 문서번호 | UGVC-STP-001 |
 | 시스템 | AI 표적 탐지 기반 UGV 원격 관제 시스템 (가칭 UGVC) |
-| 버전 | v0.39 (초안) |
+| 버전 | v0.40 (초안) |
 | 작성일 | 2026-11-10 |
-| 관련 문서 | UGVC-SRS-001 v0.17, UGVC-ICD-001 v0.20, UGVC-SDD-001 v0.10, ADR-002, ADR-004 |
+| 관련 문서 | UGVC-SRS-001 v0.17, UGVC-ICD-001 v0.20, UGVC-SDD-001 v0.10.1, ADR-002, ADR-004 |
 
 ## 개정 이력
 
@@ -50,8 +50,9 @@
 | v0.36 | 2026-11-27 | PR #63 2차 리뷰 반영(SDD v0.9.2): TC-CMD-007-17(Failsafe 기한이 예정 시각과 겹치지 않아도 빈 ROUTE는 기한 뒤 0.1s 안, 수신 시간 초과 뒤 낡은 시각으로 판정하던 것) 추가 |
 | v0.37 | 2026-11-29 | 경로점 시연 점검(이슈 #64): TC-HMI-001-13(D) 추가. 실제 SIM ROUTE로 경로점 번호 1..n·현재 목표 하나, 첫 점 도착 뒤 번호를 다시 매김, 차량 LOST·GW 끊김에서 Leaflet 경로 pane의 실제 class `stale`(prop `data-route-stale`이 아님), GW 재접속 뒤에는 이 연결에서 route를 받은 뒤에만 흐림 해제. 3.10 후속 범위 문구를 지우고 4장 시연 점검을 11단계로 |
 | v0.38 | 2026-11-29 | PR #71 1차 리뷰 반영: TC-HMI-001-13의 경로점 0개는 새 SIM의 route를 받은 뒤 확인(이전 SIM의 빈 경로가 이전 값으로 남아 있어서), SIM 정지·GW 두절은 잰 시간이 Failsafe 3.0s 미만이어야 하고 넘으면 판정 불가로 실패, 회복 뒤 두 점은 첫 점 도착 뒤와 같은 레이어 좌표 |
-
 | v0.39 | 2026-12-02 | DET 구현(SDD v0.10 10장): TC-AI-004(DET 송신 규칙, 스텁 패턴, JPEG 크기, 10Hz 일정, DET → GW 통합)·TC-AI-005(IF-04 형식, HMI별 최신 1프레임, ping 판정, 404·503, 접속 뒤 프레임만, 느린 HMI 격리) 추가. 3.9 체크리스트 DETECTION 행에 Python codec 시험. 1.2 범위에 AI(REQ-AI-004·005). `check_stp_tests.py`의 pytest 수집 경로에 `detector` |
+| v0.40 | 2026-12-02 | PR #74 1차 리뷰 반영(SDD v0.10.1): TC-AI-005-10(느리게 읽는 HMI 20·30 KB/s: 끊기지 않음, 버림, 받은 프레임 늦음 1.0s 이하)·TC-AI-005-11(핸드셰이크 중 연결이 있어도 stop 1.0s 안)·TC-AI-004-17(넘치는 탐지기 값) 추가. TC-AI-005-08은 HMI 수신 버퍼 4 KiB로 결정적(버림 ≥ 20), 키운 프레임 제거, 수준을 U로(2.1의 I는 GW 실행 파일). TC-AI-005-05는 거절 사유 기록도 확인. TC-AI-004-15 기대값은 스텁 표에서 옮긴 리터럴. 2.2에 `VideoServer` 실제 소켓 예외. TC-AI-004-16을 -15 뒤로 |
+
 ---
 
 ## 1. 개요
@@ -96,6 +97,7 @@ SRS의 각 요구사항을 어떤 시험으로, 어떤 기준으로 검증하는
 - SIM의 `Simulator`(SDD 6.2)는 시계 객체 대신 모든 메서드가 시각 `now`(단조 시계 초)를 인자로 받는다. 단위 시험은 시각 값을 직접 넣어 3.0s 경계를 시험한다.
 - 링크 판정 주기는 SDD에서 50ms로 정하는 것을 가정한다. 통합 수준에서는 판정 지연 ≤ 판정 주기를 허용한다.
 - 예외: `DbSink`(전용 DB 스레드)의 단위 시험은 스레드 사이 동작이 대상이라 실제 스레드를 쓰고, 결과가 보일 때까지 짧게 반복 확인(sleep)한다. 판정은 시간 상한이 아니라 완료와 계수로 한다. 예: "막히지 않음"은 가짜 DB가 멈춘 채로 publish 1만 번이 끝나는 것, "바로 재접속"은 재접속 간격을 1시간으로 둬도 다시 접속하는 것, "간격 적용"은 알림의 다음 시도까지 시간(`retry_in`). 재접속 간격 자체는 `ReconnectSchedule`을 가짜 시계로 시험한다(TC-LOG-003-01~03). `LineSink`(전용 쓰기 스레드) 시험도 실제 스레드를 쓰지만 "막히지 않음"을 시간 상한(500ms)으로 본다.
+- 예외: DET `VideoServer`(SDD 10.5) 시험(TC-AI-005-05~11)은 소켓 버퍼, HTTP 거절, 핸드셰이크, 느린 HMI의 TCP 흐름 제어가 대상이라 실제 소켓(포트 0)과 실제 이벤트 루프·`asyncio.sleep`을 쓴다. 판정 주기는 주입한다(TC-AI-005-09는 0.2s, TC-AI-005-10은 ping과 프레임 늦음의 관계를 보려고 실제 2.0s). 판정은 가능한 한 순서·개수·끊김 여부로 하고, 시간 상한에는 시험 PC 부하 여유를 둔다. 판정 규칙 자체(`PingJudge`)와 10Hz 일정(`app.run`)은 가짜 시계로 시험한다(TC-AI-005-03·04, TC-AI-004-13·14).
 
 ### 2.3 이벤트 확인
 GW의 이벤트는 콜백이 아니라 반환값이다. 링크 전이는 `Gateway::take_transitions()`, 명령 사건은 `CommandTracker::take_events()`로 꺼낸다(SDD 4장·6.1). 단위 시험은 꺼낸 값을 확인한다. 이 값을 DB 행으로 바꾸는 것(`dblog::link_row`·`command_row`)은 TC-LOG-001 단위 시험이, 실제 DB 저장은 TC-LOG-001 통합 시험이 따로 검증한다.
@@ -584,8 +586,9 @@ U 수준의 시각은 가짜 시각(2.2)이다. 스텁 패턴은 SDD 10.3, 송�
 | TC-AI-004-12 | U | 기본 영상 `testdata/video/stub/` | 50장 모두 640 × 480 baseline, IF-04 메시지 1 MiB 이하 | `test_REQ_AI_004_stub_frames_are_valid_640x480` |
 | TC-AI-004-13 | U | DET 본체(`app.run`, 가짜 시계·소켓·영상 출력) | 0.1s마다 frame_id 0, 1, 2, …, 프레임마다 DETECTION 1개(seq 0부터), DETECTION과 영상 메시지의 frame_id·capture_ts 같음 | `test_REQ_AI_004_frames_every_100ms_from_frame_id_0` |
 | TC-AI-004-14 | U | DET 본체: 프레임 2와 3 사이 대기가 0.55s 늦게 끝남 | 프레임 3의 capture_ts 간격 650ms 뒤 다시 100ms(밀린 주기를 몰아 내지 않음), frame_id는 건너뛰지 않고 0~7 연속 | `test_REQ_AI_004_late_periods_skipped_without_frame_id` |
+| TC-AI-004-15 | I | 실제 DET → GW → IF-03 | `detection`의 frame_id가 연속, frame 3·15·35는 SDD 10.3 표에서 옮긴 리터럴 기대값과 같음, DETECTOR 링크 CONNECTED, 탐지 유실 0·오류 0 | `test_REQ_AI_004_det_detections_relayed_by_gw` |
 | TC-AI-004-16 | U | DET 본체: 프레임 4~7의 UDP 송신이 OSError | 10프레임 모두 내고 영상도 10개, stdout은 `send_error`·`send_ok` 한 줄씩 | `test_REQ_AI_004_send_error_does_not_stop_frames` |
-| TC-AI-004-15 | I | 실제 DET → GW → IF-03 | `detection`의 frame_id가 연속, 스텁 기대값과 같음, DETECTOR 링크 CONNECTED, 탐지 유실 0·오류 0 | `test_REQ_AI_004_det_detections_relayed_by_gw` |
+| TC-AI-004-17 | U | `to_detection`: 신뢰도 1e305, x·w 1e308, 음의 1e308 박스 | 예외 없음. 신뢰도 10000, 넘치는 박스는 이미지 끝까지 잘리거나 너비 0이라 제외 | `test_REQ_AI_004_overflowing_detector_values_do_not_stop_detection` |
 
 ### 3.29 REQ-AI-005 IF-04 영상 송신, 느린 HMI 격리 (DET)
 
@@ -595,11 +598,13 @@ U 수준의 시각은 가짜 시각(2.2)이다. 스텁 패턴은 SDD 10.3, 송�
 | TC-AI-005-02 | U | `LatestSlot`에 보내기 전 3개를 넣음 | 마지막 1개만 남고 앞의 2개는 버림 | `test_REQ_AI_005_latest_slot_keeps_only_newest` |
 | TC-AI-005-03 | U | `PingJudge`: 받은 것 없음 | 첫 판정 ping, 다음 판정 끊음 | `test_REQ_AI_005_ping_judge_pings_then_closes_without_reply` |
 | TC-AI-005-04 | U | `PingJudge`: ping 뒤 pong, 판정마다 받음 | 끊지 않음 | `test_REQ_AI_005_ping_judge_keeps_responsive_client` |
-| TC-AI-005-05 | U | 실제 서버(포트 0): `/video`가 아닌 경로 | HTTP 404 | `test_REQ_AI_005_other_path_404` |
+| TC-AI-005-05 | U | 실제 서버(포트 0): `/video`가 아닌 경로 4개, 쿼리를 붙인 `/video` | HTTP 404, stderr에 `rejected 404` 4줄, 쿼리는 접속됨 | `test_REQ_AI_005_other_path_404` |
 | TC-AI-005-06 | U | 핸드셰이크를 끝내지 않은 TCP 연결 4개 뒤 WebSocket 접속, 하나를 닫은 뒤 다시 접속 | 5번째는 HTTP 503, 닫은 뒤에는 접속됨 | `test_REQ_AI_005_fifth_connection_503_counting_handshaking` |
 | TC-AI-005-07 | U | 프레임을 낸 뒤 접속 | 접속 뒤에 낸 프레임부터 받음 | `test_REQ_AI_005_client_gets_only_frames_after_connect` |
-| TC-AI-005-08 | I | 핸드셰이크 뒤 소켓을 읽지 않는 HMI와 정상 HMI, UDP 수신 2초 이상 | 정상 HMI와 UDP가 모든 프레임을 약 10Hz로 받음, 영상과 DETECTION의 frame_id·capture_ts 같음 | `test_REQ_AI_005_stalled_client_does_not_delay_others_or_detection` |
+| TC-AI-005-08 | U | 핸드셰이크 뒤 소켓을 읽지 않는 HMI(수신 버퍼 4 KiB)와 정상 HMI, UDP 수신, 25프레임 | 10Hz 주기 유지(2.3~3.4s), DETECTION 25개 모두, 정상 HMI는 22개 이상을 순서대로 간격 0.5s 미만으로 받음, 영상과 DETECTION의 frame_id·capture_ts 같음, 읽지 않는 HMI 쪽 버림 20 이상 | `test_REQ_AI_005_stalled_client_does_not_delay_others_or_detection` |
 | TC-AI-005-09 | U | ping에 답하지 않는 HMI(짧은 판정 주기) | 판정 두 번 뒤 끊김 | `test_REQ_AI_005_unresponsive_client_closed_by_ping_timeout` |
+| TC-AI-005-10 | U | 계속 읽지만 느린 HMI 2개(20·30 KB/s, 수신 버퍼 4 KiB, ping에 바로 pong), 기본 영상 6초(60프레임), 실제 판정 주기 2.0s | 둘 다 끊기지 않음, ping 1번 이상 받음, 받은 프레임 10~59개(버림)·순서대로, 받은 프레임의 늦음(받은 시각 − capture_ts) 1.0s 이하 (PR #74 1차 리뷰 지적 1의 재현) | `test_REQ_AI_005_slow_reading_client_gets_latest_frames_and_stays_connected` |
+| TC-AI-005-11 | U | 요청을 보내지 않는 TCP 연결 하나가 있을 때 `stop()` | 1.0s 안에 끝남(`open_timeout` 10s를 기다리지 않음), stderr에 `handshake not completed` | `test_REQ_AI_005_stop_does_not_wait_for_handshaking_connection` |
 
 ---
 
