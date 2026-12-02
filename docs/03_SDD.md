@@ -4,9 +4,9 @@
 |---|---|
 | 문서번호 | UGVC-SDD-001 |
 | 시스템 | AI 표적 탐지 기반 UGV 원격 관제 시스템 (가칭 UGVC) |
-| 버전 | v0.10 (초안) |
+| 버전 | v0.10.1 (초안) |
 | 작성일 | 2026-11-11 |
-| 관련 문서 | UGVC-SRS-001 v0.17, UGVC-ICD-001 v0.20, UGVC-STP-001 v0.39, ADR-001, ADR-002, ADR-003 |
+| 관련 문서 | UGVC-SRS-001 v0.17, UGVC-ICD-001 v0.21, UGVC-STP-001 v0.40, ADR-001, ADR-002, ADR-003 |
 
 ## 개정 이력
 
@@ -48,6 +48,7 @@
 | v0.9.1 | 2026-11-27 | 6.2 PR #63 1차 리뷰 반영: `Simulator.route(now)`가 Failsafe 조건을 먼저 평가(1Hz ROUTE가 두절 3.0s 시각에 낡은 경로를 한 번 더 보내던 결함), `app.run`은 사건 하나를 처리한 뒤 `report_route`를 한 곳에서만 부름, TELEMETRY·ROUTE 예정 시각은 공용 `Schedule`(v0.9의 "절대 시각 `t0 + k × 0.1s`" 문구를 실제 구현인 예정 시각 누적으로 고침, 1Hz가 먼저 오면 TELEMETRY가 1 ms까지 늦을 수 있음) |
 | v0.9.2 | 2026-11-27 | 6.2 PR #63 2차 리뷰 반영: Failsafe를 먼저 평가하는 메서드에 `route(now)`, 수신 시간 초과·오류 뒤에는 기다린 뒤의 시각으로 판정(빈 ROUTE는 기한 뒤 최대 0.1s), TELEMETRY가 1Hz보다 드물 때 빈 ROUTE가 FAILSAFE TELEMETRY보다 먼저 나가는 한계, `Schedule`은 주기를 받음 |
 | v0.10 | 2026-12-02 | HMI 영상 연결(SRS v0.17 REQ-AI-001·002, REQ-HMI-008, REQ-PERF-002, ICD v0.20 8장). 8.8 신설: IF-04 경계 검증 `parseFrame`(규칙 1~3), 순수 매칭 `state/video.ts`(짝 (frame_id, capture_ts), 결과 대기 32·보류 8·디코드 중 2, 도착 순서 `order`, 버림과 폐기 구분, 0.5s 기한은 50ms `videoTick`), 영상 상태, 박스 비율, 최근 10s 지연 p50·p95, 디코드·이미지 해제 주입, 영상 패널은 지도 위에 겹침. 연결 클래스를 IF-03·IF-04 공용 `WsConnection`(`net/wsConnection.ts`, 받은 메시지를 그대로 넘김)으로. 8.7: 탐지 노드 링크 LOST(CAUTION)·DEGRADED(ADVISORY), 신규 표적 `NEW_TARGET:<class>`(HMI 수신 시각 1.0s, `classSeenAt`) 추가, "이번 범위 밖" 문단 삭제. 시험 절을 8.9로. 9장 영상·탐지 매칭 버퍼 행 삭제 |
+| v0.10.1 | 2026-12-02 | PR #75 1차 리뷰 반영(ICD v0.21): 8.8 디코드 중 상한은 실제 디코드에 건다. 2개면 새 디코드를 시작하지 않고 디코드 대기(가장 최근 1개)에 두었다가 하나 끝나면 시작한다(전에는 도착마다 디코드를 시작하고 상태에서만 가장 앞을 버려, 디코드가 200ms를 넘으면 한 장도 표시되지 않음). 순수 전이가 시작할 디코드를 돌려주고(`Step.decode`) 영상 경로 `app/videoFeed.ts`(`VideoFeed`: 영상 연결, 상태, 디코드, 이미지 해제)가 그것만 시작한다. 경과 판정(보류 0.5s, 영상 수신 없음 1.0s, 지연 창 10s)은 단조 시계, 지연 값만 벽시계. `stop()`은 화면의 마지막 이미지도 해제. 첫 접속 중 "영상 접속 중"의 근거. 캔버스는 표시 프레임의 이미지가 바뀔 때만 그림. `receiveText` 삭제(시험 도우미로) |
 
 ---
 
@@ -377,15 +378,16 @@ flowchart LR
 |---|---|---|
 | `src/net/wsConnection.ts` | WebSocket 접속·끊김 판정·재접속. IF-03(GW)과 IF-04(영상)가 같은 클래스 `WsConnection`을 따로 하나씩 쓴다(v0.10, 전에는 IF-03 전용 `GwConnection`). 받은 메시지는 해석하지 않고 그대로 넘긴다(텍스트·바이너리 구분은 호출자의 경계에서: IF-03은 텍스트만 쓰고, IF-04는 텍스트를 폐기로 센다). 기준선 재설정 재접속(`resync`, IF-03만, 실패로 세지 않음), 열린 연결로 텍스트 송신(`send`, 열린 연결이 없으면 false, 대기열·재송신 없음). 상태 변화는 판별 유니온 `ConnEvent`로 알린다. 소켓과 타이머는 주입받는다 (`Deps`). 브라우저 WebSocket은 `browserSocket`이 `SocketLike`로 감싼다(`binaryType` arraybuffer) | REQ-HMI-006·008 |
 | `src/if04/frame.ts` | IF-04 메시지 경계 검증 `parseFrame`(ICD 8.2 규칙 1~3)과 짝 열쇠 `FrameKey`. 8.8 | REQ-HMI-008 |
-| `src/state/video.ts` | 영상 매칭·보류·표시(`frameArrived`·`frameDecoded`·`detectionReceived`·`videoTick`, 연결 `videoOpened`·`videoClosed`), 영상 상태와 박스(`videoView`), 지연(`latencyView`). 순수 함수, 이미지 타입은 정하지 않음. 8.8 | REQ-AI-001·002, REQ-HMI-008, REQ-PERF-002 |
+| `src/state/video.ts` | 영상 매칭·보류·표시(`frameArrived`·`frameDecoded`·`detectionReceived`·`videoTick`, 연결 `videoOpened`·`videoClosed`), 디코드 시작 결정(`Step.decode`, 디코드 중 2개·디코드 대기 1개), 영상 상태와 박스(`videoView`), 지연(`latencyView`). 순수 함수, 이미지 타입은 정하지 않음. 8.8 | REQ-AI-001·002, REQ-HMI-008, REQ-PERF-002 |
+| `src/app/videoFeed.ts` | 영상 경로 한 곳(`VideoFeed`): IF-04 `WsConnection`, `VideoState`, 전이가 돌려준 디코드만 시작, 상태에서 빠진 이미지 해제, `stop()`에서 모두 해제. 8.8 | REQ-AI-002, REQ-HMI-008 |
 | `src/if03/messages.ts` | IF-03 JSON을 판별 유니온 `If03Message`로 검증(`cmd_result`·`route` 포함). 틀린 메시지와 모르는 type은 `null`. HMI가 보내는 command 텍스트(`commandText`)도 여기서만 만든다 | REQ-HMI-007, REQ-CMD-001, ICD 7.1·7.2 |
 | `src/state/commands.ts` | 명령 확인 절차(`draft`)와 보낸 명령 기록(`CommandLog`): `draftCommand`·`cancelDraft`·`commandSent`·`resultReceived`·`connectionEnded`, 같은 종류 미해결 명령 `sameKindUnresolved`(확인 경고), 경로점 입력 해석 `waypointFromInput` | REQ-CMD-001 |
-| `src/state/hmiState.ts` | `receiveMessage()`(파싱한 메시지 반영 또는 폐기 계수)와 `receiveText()`(파싱 + `receiveMessage`). class별 마지막 탐지 수신 시각 `classSeenAt`(신규 표적, 8.7). `apply()`: 메시지 하나를 반영한 새 상태. `connectionOpened()`·`connectionLost()`·`resyncStarted()`: 연결 범위 상태(`session`) 시작·폐기(끊김이면 궤적도 끊음, 재설정이면 궤적 유지). `freshness()`: GW 데이터 신선도. `needsResync()`: 기준선 재설정 필요 여부. 마지막으로 받은 남은 경로 `route`(방문 순서, 8.3). 전송 층(`net/`)을 모른다 | REQ-HMI-001·002·006·007 |
+| `src/state/hmiState.ts` | `receiveMessage()`(`parseIf03` 결과를 반영하거나 폐기 계수). class별 마지막 탐지 수신 시각 `classSeenAt`(신규 표적, 8.7). `apply()`: 메시지 하나를 반영한 새 상태. `connectionOpened()`·`connectionLost()`·`resyncStarted()`: 연결 범위 상태(`session`) 시작·폐기(끊김이면 궤적도 끊음, 재설정이면 궤적 유지). `freshness()`: GW 데이터 신선도. `needsResync()`: 기준선 재설정 필요 여부. 마지막으로 받은 남은 경로 `route`(방문 순서, 8.3). 전송 층(`net/`)을 모른다 | REQ-HMI-001·002·006·007 |
 | `src/state/view.ts` | 표시 정책: 화면용 연결 상태 `ConnView`, 배너 등급·문구, 흐림 범위, 상태 패널 행(`LinkRow`·`VehicleRows`: 경과 시간·유실률·배터리·위치 문구), 명령 패널(`commandBlock` 송신 가능 판정과 사유, 확인 문구, 결과 행 `CommandRow`), 지도 경로점 `RouteView`(방문 순서와 흐림, 8.5), 이를 한 시각으로 묶은 `present()` | REQ-HMI-001·002·006, REQ-CMD-001·004 |
 | `src/state/alerts.ts` | 경고 체계: 지금 성립한 조건(`alertConditions`, 입력은 기존 판정), 수명 규칙(`reconcile`·`acknowledge`, 표 3-2), 화면 행(`alertRows`). 8.7 | REQ-HMI-003·004 |
 | `src/model/connection.ts` | `net/`과 `state/`가 함께 쓰는 접속 이유 타입(`ConnectAttempt`). 두 층은 서로를 import하지 않는다. 그리기 컴포넌트는 `state/view`의 `Presented`만 받는다 | |
 | `src/map/trackSync.ts` | 이전에 그린 것과 다음 궤적을 비교해 그리기 연산(`clear`·`newLine`·`extend`) 목록을 낸다 | REQ-HMI-001 |
-| `src/app/hmiController.ts` | 연결 + 상태 + 주기 판정 + 화면 판정을 한곳에 묶는다: IF-03 텍스트 → `parseIf03` → `receiveMessage`(detection은 영상 매칭에도), IF-04 메시지 → 영상 매칭과 디코드(8.8), `videoTick()`(50ms), 연결 이벤트 → `connectionOpened`·`connectionLost`·`resyncStarted`와 `ConnView`, `tick()` → `needsResync`면 `resync()`, `view()` → `present()`와 경고 목록 맞추기(`reconcile`), `acknowledgeAlert`(운용자 확인). 명령: `requestCommand`(확인 단계 시작)·`cancelCommand`·`confirmCommand`(보낼 수 있을 때만 새 req_id로 송신). 벽시계·단조 시계·소켓·타이머·req_id 발급·JPEG 디코드와 이미지 해제(`video`, 없으면 IF-04에 접속하지 않음)는 주입 | REQ-HMI-003·006·008, REQ-CMD-001·004 |
+| `src/app/hmiController.ts` | 연결 + 상태 + 주기 판정 + 화면 판정을 한곳에 묶는다: IF-03 텍스트 → `parseIf03` → `receiveMessage`(detection은 영상 매칭에도), 영상 경로 `VideoFeed`(8.8, `videoTick()` 50ms), 연결 이벤트 → `connectionOpened`·`connectionLost`·`resyncStarted`와 `ConnView`, `tick()` → `needsResync`면 `resync()`, `view()` → `present()`와 경고 목록 맞추기(`reconcile`), `acknowledgeAlert`(운용자 확인). 명령: `requestCommand`(확인 단계 시작)·`cancelCommand`·`confirmCommand`(보낼 수 있을 때만 새 req_id로 송신). 벽시계·단조 시계·소켓·타이머·req_id 발급·JPEG 디코드와 이미지 해제(`video`, 없으면 IF-04에 접속하지 않음)는 주입 | REQ-HMI-003·006·008, REQ-CMD-001·004 |
 | `src/components/*.vue` | 그리기만 한다. 위 모듈의 결과를 그대로 쓰고 판정하지 않는다. `MapView`는 차량·궤적(`trackSync` 연산 실행)과 경로점(`RouteView`)을 Leaflet으로 그린다. `VideoPanel`은 표시할 프레임과 박스(`VideoView`)를 캔버스에 그린다(8.8) | REQ-HMI-001, REQ-AI-001 |
 
 판정은 모두 순수 함수(시각은 인자)와 주입받는 `HmiController`에 있고, 실제 시계(`Date.now`, `performance.now`, 250ms 주기 `tick`, 50ms 주기 `videoTick`), WebSocket, JPEG 디코드(`createImageBitmap`)와 해제(`ImageBitmap.close`)는 `App.vue`에서 주입한다. 화면 판정(신선도·배너·흐림)은 `present()`가 한 시각으로 한 번에 하므로 App.vue와 시험이 같은 경로를 쓴다.
@@ -560,14 +562,17 @@ stateDiagram-v2
 
 ### 8.8 영상과 탐지 결과 (REQ-AI-001·002, REQ-HMI-008, REQ-PERF-002, ICD 8장)
 
-**경로.** 영상(IF-04)은 DET에서 HMI로 직접 오고, 탐지 결과(IF-03 `detection`)는 GW를 거쳐 온다(ADR-001). `HmiController`가 두 연결을 따로 가지며(각각 `WsConnection`), 두 입력을 순수 모듈 `state/video.ts`의 한 상태 `VideoState`에 넣는다. `VideoState`는 이미지 핸들을 가지고 IF-04 연결 이벤트로도 바뀌므로 `HmiState`에 넣지 않는다(경고 목록과 같은 이유, 8.7). 디코드(`decode(jpeg) → Promise<이미지>`)와 해제(`release`)는 주입한다. 브라우저는 `createImageBitmap(Blob)`과 `ImageBitmap.close()`, 시험은 손으로 끝내는 가짜 디코드다.
+**경로.** 영상(IF-04)은 DET에서 HMI로 직접 오고, 탐지 결과(IF-03 `detection`)는 GW를 거쳐 온다(ADR-001). `HmiController`가 IF-03 연결과 영상 경로 `VideoFeed`(`app/videoFeed.ts`, 자기 IF-04 `WsConnection`을 가짐)를 따로 가지며, IF-03 `detection`을 `VideoFeed`에 넘긴다. 두 입력은 순수 모듈 `state/video.ts`의 한 상태 `VideoState`에 들어간다. `VideoState`는 이미지 핸들을 가지고 IF-04 연결 이벤트로도 바뀌므로 `HmiState`에 넣지 않는다(경고 목록과 같은 이유, 8.7). 디코드(`decode(jpeg) → Promise<이미지>`)와 해제(`release`)는 주입한다. 브라우저는 `createImageBitmap(Blob)`과 `ImageBitmap.close()`, 시험은 손으로 끝내는 가짜 디코드다.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> 디코드중: 도착, 규칙 1~3 통과 (order 발급)
+    [*] --> 디코드중: 도착, 규칙 1~3 통과, 디코드 중 2개 미만 (order 발급)
+    [*] --> 디코드대기: 도착, 규칙 1~3 통과, 디코드 중 2개
+    디코드대기 --> 버림: 새 프레임 도착(대기는 가장 최근 1개) / 연결 닫힘
+    디코드대기 --> 디코드중: 디코드 하나가 끝남(성공·실패)
     [*] --> 폐기: 규칙 1~3 위반 (영상 폐기 수)
     디코드중 --> 폐기: 디코드 실패 (규칙 4)
-    디코드중 --> 버림: 연결 닫힘 / 디코드 중 2개 초과(가장 앞)
+    디코드중 --> 버림: 연결 닫힘
     디코드중 --> 표시: 디코드 끝, 짝인 결과가 이미 있음
     디코드중 --> 버림: 디코드 끝, 화면의 프레임보다 앞
     디코드중 --> 보류: 디코드 끝, 짝 없음 (기한 = 받은 시각 + 0.5s)
@@ -578,14 +583,16 @@ stateDiagram-v2
 - **경계 검증(`if04/frame.ts` `parseFrame`).** 규칙 1~3(텍스트, 16B 미만·1MiB 초과, SOI `FF D8` 아님)만 본다. 통과하면 frame_id·capture_ts·JPEG 바이트(헤더 뒤 전체, 복사 없이 같은 버퍼의 뷰)를 낸다. capture_ts는 `상위 32비트 × 2^32 + 하위 32비트`다. 곱은 정확하고 더하기에서 한 번만 반올림하므로 정확한 u64에 가장 가까운 double이며, IF-03 JSON을 `JSON.parse`로 읽은 값과 같다(시험은 2^53 넘는 값과 2^64−1로 확인). 규칙 4(디코드 실패)는 디코드가 끝난 뒤 `frameDecoded(…, null)`가 센다. 폐기 수 `discarded`는 IF-03 폐기 수와 따로 영상 패널에 보인다.
 - **"받은 시각".** 유효한 프레임은 디코드가 끝난 시각(`frameDecoded`의 `at`)에 받은 것이다(ICD 8.2). 보류 기한, 짝 찾기, 영상 수신 없음, 지연 표본은 모두 이 시각만 쓴다. 그래서 표시하기로 정한 프레임은 이미 디코드되어 있다.
 - **순서 `order`.** 규칙 1~3을 통과한 프레임마다 하나씩 늘어나는 번호다. 연결을 넘어 이어지므로 새 연결의 프레임은 앞 연결의 어느 프레임보다도 뒤다(ICD 8.3). frame_id로 정하지 않는다. 디코드는 끝나는 순서가 도착 순서와 다를 수 있으므로 보류 목록은 `order`로 정렬해 둔다.
-- **목록과 상한.** 디코드 중 `decoding`(최대 2, 넘으면 가장 앞을 버림), 보류 `held`(최대 8, 가장 앞을 버림), 짝을 못 찾은 결과 `detections`(최대 32, 가장 먼저 받은 것을 버림), 화면의 프레임 `shown`(그 결과 포함, 결과 없이 표시했으면 `null`). 버림은 어떤 계수에도 넣지 않는다. 이미 버린 디코드의 결과는 `frameDecoded`가 같은 상태를 돌려줘 무시한다(실패여도 폐기로 세지 않음).
+- **디코드 중 상한(v0.10.1, ICD v0.21).** 순수 전이 `frameArrived`·`frameDecoded`가 시작할 디코드를 `Step.decode`로 돌려주고, `VideoFeed`는 그것만 `decode()`한다. 그래서 상태의 `decoding`(최대 2)이 실제로 진행 중인 디코드와 같다. 디코드 중이 2개일 때 온 프레임은 `waiting`(디코드 대기, 가장 최근 1개, JPEG 바이트를 가짐)에 두고, 새 프레임이 오면 바꾼다(앞의 것은 디코드하지 않고 버림). 디코드가 하나 끝나면(성공·실패) `frameDecoded`가 대기 프레임의 디코드를 돌려준다. 시작한 디코드는 연결이 닫힐 때 말고는 버리지 않는다. v0.10에서는 도착마다 디코드를 시작하고 상태에서만 가장 앞을 버렸다. 디코드 한 번이 프레임 간격의 2배(200ms)를 넘으면 끝나는 디코드마다 이미 뒤 두 프레임에 밀려 버려진 뒤라 한 장도 표시되지 않았고, 실제 진행 중인 디코드는 ⌈D/100ms⌉개로 늘었다(1차 리뷰 재현). 지금은 디코드가 D ms면 표시 간격이 max(100ms, D/2)로 늦어질 뿐 계속 표시된다(시험 D = 50·150·201·250·1000ms). 도착 순서 = 디코드를 시작한 순서는 그대로 성립한다: 대기는 가장 최근 1개뿐이고 앞서 도착한 프레임보다 늦게 시작한다.
+- **목록과 상한.** 디코드 중 `decoding`(최대 2, 위), 디코드 대기 `waiting`(1개), 보류 `held`(최대 8, 가장 앞을 버림), 짝을 못 찾은 결과 `detections`(최대 32, 가장 먼저 받은 것을 버림), 화면의 프레임 `shown`(그 결과 포함, 결과 없이 표시했으면 `null`). 버림은 어떤 계수에도 넣지 않는다. 이미 버린 디코드의 결과는 `frameDecoded`가 같은 상태를 돌려줘 무시한다(실패여도 폐기로 세지 않음).
 - **표시(`show`).** 프레임 하나를 표시하면 그보다 앞인 보류 프레임을 모두 버리고, 결과가 있으면 지연 표본 (표시한 시각 − capture_ts)을, 없으면 결과 없이 표시한 시각을 남긴다. 디코드가 끝난 프레임이 화면보다 앞이면 버리므로 화면은 순서를 거꾸로 가지 않는다. 표시하거나 버린 프레임의 결과(늦은 결과)는 `detections`에 들어가 짝 없이 밀려난다(그리지 않음). 신규 표적 판정은 `HmiState.classSeenAt`이 따로 하므로 늦은 결과도 쓰인다(8.7).
-- **기한 판정 `videoTick`.** `App.vue`가 50ms마다 부른다(ICD 8.3 "50ms 이하 간격"). 기한(받은 시각 + 500ms, 경계 포함)이 지난 보류 프레임 중 가장 뒤의 것만 박스 없이 표시한다(앞의 것은 표시 규칙으로 버림). 바뀐 것이 없으면 같은 객체를 돌려주고, 컨트롤러는 그때 화면을 다시 내지 않는다(50ms마다 전체 화면 판정을 하지 않기 위해서다). 그래서 결과 없는 프레임은 받은 뒤 0.5~0.55초에 표시된다. 시각은 모두 HMI 벽시계(`now()`)다: 지연 표본이 capture_ts(epoch ms)와 같은 시계여야 하기 때문이다.
-- **연결.** IF-04 연결은 IF-03과 같은 `WsConnection`이므로 접속 제한 5초, 무수신 4초, 재접속 1·2·4·5초가 그대로다(ICD 8.3이 가져오라는 세 가지). 기준선 재설정은 IF-04에 없다. ping 응답(ICD 8.1)은 브라우저가 자동으로 한다. OPEN이면 `videoOpened`, 재시도 대기(닫힘·제한 시간)면 `videoClosed`가 그 연결의 보류·디코드 중 프레임을 모두 버린다. 화면의 프레임(박스 포함)과 `detections`는 그대로 둔다(결과는 IF-03에서 왔고, IF-03 재접속도 `detections`를 건드리지 않는다).
-- **영상 상태(`videoStatus`).** 처음 접속 중은 "영상 접속 중", 닫힌 뒤 다시 열릴 때까지(재접속 시도 중 포함)는 "영상 연결 끊김", 열린 연결에서 마지막 유효 프레임(없으면 연결 시각)부터 1.0초가 넘으면 "영상 수신 없음", 그 밖은 "영상 수신 중"이다. 수신 중이 아니면 마지막 프레임(박스 포함)을 흐리게 남긴다. 시간으로 바뀌는 "영상 수신 없음"은 `tick`(250ms)의 화면 판정이 반영한다. 영상 상태는 경고로 올리지 않는다(8.7).
-- **박스(`boxView`).** 박스는 그 `detection`의 img_w·img_h에 대한 비율(0~1)로 낸다. `VideoPanel`은 캔버스 픽셀 크기를 JPEG 크기로 두고 CSS로 패널 폭에 맞춰 같은 비율로 줄이며(레터박스 없음), 박스는 비율 × 캔버스 크기로 그린다. 그래서 박스는 표시 크기에 비례하고 원점은 영상의 좌상단이다(ICD 8.3). JPEG 실제 크기가 img_w·img_h와 달라도 비율로 그린다. 캔버스는 프레임이 바뀔 때만 다시 그린다.
+- **기한 판정 `videoTick`.** `App.vue`가 50ms마다 부른다(ICD 8.3 "50ms 이하 간격"). 기한(받은 시각 + 500ms, 경계 포함)이 지난 보류 프레임 중 가장 뒤의 것만 박스 없이 표시한다(앞의 것은 표시 규칙으로 버림). 바뀐 것이 없으면 같은 객체를 돌려주고, 컨트롤러는 그때 화면을 다시 내지 않는다(50ms마다 전체 화면 판정을 하지 않기 위해서다). 그래서 결과 없는 프레임은 받은 뒤 0.5~0.55초에 표시된다.
+- **시계(v0.10.1).** 경과 판정(보류 0.5s, 영상 수신 없음 1.0s, 지연 창 10s)은 단조 시계(`monotonic()`)로 잰다. 지연 표본의 값(표시한 시각 − capture_ts)만 벽시계(`now()`, epoch ms)를 쓴다: capture_ts와 같은 시계여야 하기 때문이다. v0.10은 모두 벽시계여서 HMI PC 시계가 뒤로 보정되면 보류 프레임이 표시되지 않고(보류 상한으로만 빠짐) DET가 멈춰도 "영상 수신 중"이 남았다. IF-03 재접속 카운트다운·명령 경과와 같은 방식이다(8.4).
+- **연결.** IF-04 연결은 IF-03과 같은 `WsConnection`이므로 접속 제한 5초, 무수신 4초, 재접속 1·2·4·5초가 그대로다(ICD 8.3이 가져오라는 세 가지). 기준선 재설정은 IF-04에 없다. ping 응답(ICD 8.1)은 브라우저가 자동으로 한다. OPEN이면 `videoOpened`, 재시도 대기(닫힘·제한 시간)면 `videoClosed`가 그 연결의 보류·디코드 중·디코드 대기 프레임을 모두 버린다. 화면의 프레임(박스 포함)과 `detections`는 그대로 둔다(결과는 IF-03에서 왔고, IF-03 재접속도 `detections`를 건드리지 않는다).
+- **영상 상태(`videoStatus`).** 처음 접속 중은 "영상 접속 중"(ICD 8.3에 없는 문구다. IF-03 배너의 "GW 접속 중"과 같은 취지로, 아직 한 번도 닫히지 않은 첫 시도를 끊김으로 보이지 않는다. 5초 안에 열리지 않으면 "영상 연결 끊김"), 닫힌 뒤 다시 열릴 때까지(재접속 시도 중 포함)는 "영상 연결 끊김", 열린 연결에서 마지막 유효 프레임(없으면 연결 시각)부터 1.0초가 넘으면 "영상 수신 없음", 그 밖은 "영상 수신 중"이다. 수신 중이 아니면 마지막 프레임(박스 포함)을 흐리게 남긴다. 시간으로 바뀌는 "영상 수신 없음"은 `tick`(250ms)의 화면 판정이 반영한다. 영상 상태는 경고로 올리지 않는다(8.7).
+- **박스(`boxView`).** 박스는 그 `detection`의 img_w·img_h에 대한 비율(0~1)로 낸다. `VideoPanel`은 캔버스 픽셀 크기를 JPEG 크기로 두고 CSS로 패널 폭에 맞춰 같은 비율로 줄이며(레터박스 없음), 박스는 비율 × 캔버스 크기로 그린다. 그래서 박스는 표시 크기에 비례하고 원점은 영상의 좌상단이다(ICD 8.3). JPEG 실제 크기가 img_w·img_h와 달라도 비율로 그린다. 캔버스는 표시한 프레임의 이미지가 바뀔 때만 다시 그린다(화면 판정마다 `VideoView.frame` 객체는 새로 만들어지므로 이미지 정체성으로 본다).
 - **지연(`latencyView`, REQ-PERF-002).** 표시한 시각이 지금부터 10초 안(경계 포함)인 표본의 p50·p95(최근접 순위: 오름차순 n개 중 ⌈p/100 × n⌉번째, ms 정수)와 표본 수, 같은 창의 결과 없이 표시한 수를 상태 패널에 보인다. 표본이 없으면 "—". 창은 HMI 시계로만 정해 IF-03·IF-04 재접속과 무관하게 이어진다. 표본 목록은 새 표본을 넣을 때 창 밖의 것을 지워 10초분(10Hz면 약 100개)만 둔다. 목표값은 TBD-01(측정 후).
-- **이미지 해제.** 상태가 바뀔 때마다 컨트롤러가 이전 상태의 이미지(보류 + 화면)와 방금 디코드된 이미지 중 새 상태에 없는 것을 `release`한다(`imagesOf` 비교 한 곳). 버림, 다음 프레임 표시, 닫힌 연결의 늦은 디코드 결과가 모두 이 경로로 해제된다. `stop()`도 `videoClosed`를 거친다.
+- **이미지 해제.** 상태가 바뀔 때마다 `VideoFeed.commit()`이 이전 상태의 이미지(보류 + 화면)와 방금 디코드된 이미지 중 새 상태에 없는 것을 `release`한다(`imagesOf` 비교 한 곳). 버림, 다음 프레임 표시, 닫힌 연결의 늦은 디코드 결과가 모두 이 경로로 해제된다. `stop()`은 `videoClosed`에 더해 화면의 프레임도 비워 마지막 이미지까지 해제한다(v0.10.1). 디코드 대기 프레임은 아직 이미지가 아니라 JPEG 바이트라 해제할 것이 없다.
 - **화면 배치.** 영상 패널은 지도 영역 오른쪽 위에 겹쳐 둔다(폭은 지도의 45%, 최대 400px). 오른쪽 패널에 넣으면 1280 × 760 화면에서 상태 패널(링크 상태)이 밀려 보이지 않았다(육안 점검). 화면 속성: `data-testid="video-panel"`에 `data-status`(CONNECTING·OK·NO_VIDEO·DISCONNECTED), `data-stale`, `data-frame-id`, `data-box-count`, `data-with-result`. 상태 패널은 `latency-p50`·`latency-p95`·`latency-samples`·`latency-no-result`.
 - **IF-04 주소.** 기본은 `ws://<페이지 호스트>:8081/video`이고 빌드 변수 `VITE_VIDEO_URL`로 바꾼다(`VITE_GW_URL`과 같은 방식).
 
@@ -597,7 +604,7 @@ stateDiagram-v2
 | `HmiController` | 가짜 소켓·타이머·벽시계·단조 시계(ms 단위)로 늦음 → 재설정(첫 늦은 stats부터 5~5.25초, 계단부터 ≤6.25초, 계단 위상 4가지) → 새 기준선 FRESH 전체 순환, 느린 재설정 접속은 궤적 분리, 단조 시계 카운트다운, 진짜 끊김 뒤 궤적 분리, 상태 패널 행. 경계값은 코드 상수가 아니라 ICD 값으로 확인 |
 | `receiveText`, `apply`, `freshness`, `needsResync`, `view`, `trackSync` | 순수 함수. 시각을 인자로 넘겨 2000ms 경계·시계 차·계단 변화를 대기 없이 시험. 경로점은 `route` 검증(32개, 좌표 범위), 방문 순서 보관·이전 값 유지, `present().route`의 흐림 범위를 보고, `HmiController`에 가짜 소켓 텍스트(ICD 7.1 형식)로 넣어 화면 판정까지 확인(실제 GW·SIM ROUTE 시연 점검은 두 구현 병합 뒤). `planDraw` 연산을 실행한 결과가 상태 궤적과 같은지 무작위 8000메시지로 확인 |
 | `WsConnection` | 가짜 소켓·가짜 타이머로 재접속 간격, 접속·무수신 제한, 예외, stop·재시작, 받은 메시지(텍스트·바이너리)를 그대로 넘김 |
-| 영상 | `if04/frame.ts`·`state/video.ts` 순수 함수(규칙 1~4와 경계값, capture_ts double 일치, 짝 열쇠 둘 다, 박스 비율, 0.5s 경계, 결과 먼저 도착, 앞 프레임 버림·역행 없음, 기한 지난 것 중 가장 뒤, 상한 32·8·2와 버림, 새 연결 순서, 지연 창·최근접 순위·10초 경계)와 `HmiController`(IF-03·IF-04 가짜 소켓과 손으로 끝내는 가짜 디코드: 재접속 1·2·4·5초, 접속·무수신 제한, 디코드 뒤 표시와 지연, 50ms `videoTick`으로 0.5~0.55초 표시, 폐기 수 분리, 이미지 해제, 탐지 노드 경고·신규 표적 풀림 1.0~1.25초). 기대값은 ICD 8장 값을 그대로 적는다. 실제 DET와의 시연 점검은 DET 병합 뒤 |
+| 영상 | `if04/frame.ts`·`state/video.ts` 순수 함수(규칙 1~4와 경계값, capture_ts double 일치, 짝 열쇠 둘 다, 박스 비율, 0.5s 경계, 결과 먼저 도착, 앞 프레임 버림·역행 없음, 기한 지난 것 중 가장 뒤, 상한 32·8과 버림, 디코드 중 2개·디코드 대기 1개, 새 연결 순서, 단조 시계 기한, 지연 창·최근접 순위·10초 경계)와 `HmiController`(IF-03·IF-04 가짜 소켓과 가짜 디코드, 타이머는 건 연결별로 기록: 재접속 1·2·4·5초, 접속·무수신 제한, 디코드 뒤 표시와 지연, 50ms `videoTick`으로 0.5~0.55초 표시, 폐기 수 분리, 이미지 해제(버림·교체·닫힌 연결의 늦은 디코드·`stop`), 디코드가 D = 50·150·201·250·1000ms 걸리는 5초를 사건 순서대로 돌려 진행 중 디코드 2개 이하·영상 수신 중 유지·표시 수, 벽시계 보정에도 기한 유지, 탐지 노드 경고·신규 표적 풀림 1.0~1.25초). 기대값은 ICD 8장 값을 그대로 적는다. 실제 DET와의 시연 점검은 DET 병합 뒤 |
 | 명령 패널 | `state/commands.ts` 순수 함수(확인 없는 기록 불가, 결과 대응, 끊김·재설정 → 결과 미확인과 확인 단계 닫힘, 결과 전 명령은 상한으로 밀리지 않음, 같은 종류 경고, 경로점 입력)와 `HmiController`(가짜 소켓이 받은 텍스트로 송신 여부·req_id 확인: 확인 절차, LOST·GW 끊김·재접속 뒤 link_status 전 차단, 끊김 뒤 10초 동안 재송신 없음, 30초 늦은 결과도 결과 대기 유지, 재설정의 버린 적체에서 잃은 결과는 결과 미확인, 다시 시도는 경고가 붙은 새 명령, 경고한 명령의 결과가 오면 확인 단계 닫힘). 시연 점검은 GW 진단의 `cmd sent` 줄로 실제 송신을 확인한다 |
 | 경고 체계 | `state/alerts.ts` 순수 함수(조건별 등급, 받지 않은 값은 경고 아님, 탐지 노드 링크, class별 신규 표적 1.0초 경계, 수명 규칙 전이 전부, 명령 결과 경고, 순서)와 `HmiController`(LOST 경고가 그 메시지로 낸 화면에 있음, 데이터 지연은 tick 하나 안, GW 끊김 중 마지막 값, 확인 동작). 기대값은 SRS 표에서 옮긴다 |
 | 화면 | `hmi/e2e/smoke.mjs`: 실제 GW·SIM·HMI(vite)와 Playwright로 시연 점검(STP 수준 D). 화면 속성(`data-level`, `data-stale`, `data-heading`)과 개발 서버 훅(`__ugvcTrackPoints`)으로 판정하고, `--clock-skew`로 시계 차가 있는 배치와, 실행 중 시계 +3초 계단 변화 뒤 회복(GW WebSocket 재접속 정확히 1회, `MutationObserver`로 기록한 배너 변화에 "기준선 재설정 중"이 있고 "GW 연결 끊김"이 없음)도 확인. 명령은 SIM(`python3 -m ugvc_sim`)의 ACK로 확인·취소·ACCEPTED, SIM을 `--drop-first`로 다시 띄워 ACK 없는 상태에서 결과 전 GW 재시작 뒤 재송신 없음과 경고가 붙은 새 명령(새 req_id)·TIMEOUT, LOST·GW 끊김 차단을 확인. 경고는 화면 속성(`data-kind`·`data-state`)으로 해제됨·확인·명령 결과 경고를 확인하고, SIM을 멈춰 차량 LOST 경고 지연(STP 3.23)을 잰다. DET는 아직 띄우지 않으므로(IF-04는 아무도 듣지 않는 포트) 1단계에서 탐지 노드 LOST CAUTION과 영상 패널 `data-status` DISCONNECTED를 확인한다 |
