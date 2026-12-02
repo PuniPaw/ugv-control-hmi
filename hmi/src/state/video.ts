@@ -68,7 +68,10 @@ export type VideoLink =
 export interface VideoState<I> {
   link: VideoLink;
   nextOrder: number;
-  decoding: Decoding[]; // 실제로 디코드 중인 프레임, 도착 순서 (최대 DECODING_MAX)
+  decoding: Decoding[]; // 이 연결에서 디코드 중인 프레임, 도착 순서
+  // 닫힌 연결에서 시작해 아직 끝나지 않은 디코드의 order. 프레임은 버렸지만 브라우저 디코드는 끝날 때까지 돌므로
+  // 상한에 같이 센다: decoding + orphans ≤ DECODING_MAX가 실제로 진행 중인 디코드 수다
+  orphans: number[];
   waiting: Waiting | null; // 디코드 대기: 디코드 중이 가득일 때 온 가장 최근 프레임 하나
   held: Held<I>[]; // 도착 순서. 모두 shown보다 뒤
   detections: DetectionData[]; // 짝을 못 찾은 탐지 결과, 받은 순서
@@ -89,6 +92,7 @@ export function initialVideo<I>(): VideoState<I> {
     link: { kind: "CONNECTING" },
     nextOrder: 0,
     decoding: [],
+    orphans: [],
     waiting: null,
     held: [],
     detections: [],
@@ -111,12 +115,21 @@ export function videoOpened<I>(s: VideoState<I>, t: Clocks): VideoState<I> {
 }
 
 /**
- * IF-04 연결이 닫힘: 그 연결의 보류·디코드 중·디코드 대기 프레임은 모두 버린다(디코드가 나중에 끝나도 frameDecoded가 무시).
- * 화면의 프레임(박스 포함)과 탐지 결과 목록은 그대로 둔다(결과는 IF-03에서 왔다)
+ * IF-04 연결이 닫힘: 그 연결의 보류·디코드 중·디코드 대기 프레임은 모두 버린다(디코드가 나중에 끝나면 결과는 버리고
+ * 자리만 돌려받는다: orphans). 화면의 프레임(박스 포함)과 탐지 결과 목록은 그대로 둔다(결과는 IF-03에서 왔다)
  */
 export function videoClosed<I>(s: VideoState<I>): VideoState<I> {
-  return { ...s, link: { kind: "DISCONNECTED" }, decoding: [], waiting: null, held: [] };
+  const orphans = [...s.orphans, ...s.decoding.map((d) => d.order)];
+  return { ...s, link: { kind: "DISCONNECTED" }, decoding: [], orphans, waiting: null, held: [] };
 }
+
+/** 영상 경로를 멈춤: 닫힘에 더해 화면의 프레임도 비운다(마지막 이미지까지 해제되도록) */
+export function videoStopped<I>(s: VideoState<I>): VideoState<I> {
+  return { ...videoClosed(s), shown: null };
+}
+
+/** 실제로 진행 중인 디코드 수 (이 연결 + 닫힌 연결에서 남은 것) */
+const inFlight = <I>(s: VideoState<I>): number => s.decoding.length + s.orphans.length;
 
 /**
  * IF-04 메시지 하나가 도착. 규칙 1~3에 걸리면 폐기 계수. 통과하면 디코드 중이 DECODING_MAX 미만일 때 디코드를 시작하고,
@@ -128,7 +141,7 @@ export function frameArrived<I>(s: VideoState<I>, data: unknown): Step<I> {
   if (f === null) return { state: { ...s, discarded: s.discarded + 1 }, decode: null };
   const frame: Waiting = { order: s.nextOrder, frameId: f.frameId, captureTs: f.captureTs, jpeg: f.jpeg };
   const next = { ...s, nextOrder: s.nextOrder + 1 };
-  if (s.decoding.length >= DECODING_MAX) return { state: { ...next, waiting: frame }, decode: null };
+  if (inFlight(s) >= DECODING_MAX) return { state: { ...next, waiting: frame }, decode: null };
   return startDecode(next, frame);
 }
 
@@ -139,9 +152,14 @@ function startDecode<I>(s: VideoState<I>, f: Waiting): Step<I> {
 
 /**
  * 디코드가 끝남 (image: 성공이면 이미지, 실패면 null). 이 시각이 그 프레임을 받은 시각이다(ICD 8.2).
- * 이미 버린 프레임(연결 닫힘)이면 결과와 관계없이 아무것도 바꾸지 않는다. 자리가 났으므로 디코드 대기 프레임을 시작한다
+ * 닫힌 연결의 디코드면 결과와 관계없이 프레임은 버리고(폐기로 세지 않음) 자리만 돌려받는다.
+ * 자리가 났으므로 디코드 대기 프레임을 시작한다
  */
 export function frameDecoded<I>(s: VideoState<I>, order: number, image: I | null, t: Clocks): Step<I> {
+  if (s.orphans.includes(order)) {
+    const freed = { ...s, orphans: s.orphans.filter((o) => o !== order), waiting: null };
+    return s.waiting ? startDecode(freed, s.waiting) : { state: freed, decode: null };
+  }
   const d = s.decoding.find((x) => x.order === order);
   const link = s.link;
   if (!d || link.kind !== "OPEN") return { state: s, decode: null };

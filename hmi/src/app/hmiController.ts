@@ -10,15 +10,15 @@ import { cancelDraft, commandSent, draftCommand } from "../state/commands";
 import {
   connectionLost, connectionOpened, initialState, needsResync, receiveMessage, resyncStarted, type HmiState,
 } from "../state/hmiState";
-import { initialVideo, latencyView, videoView, type LatencyView, type VideoView } from "../state/video";
+import type { LatencyView, VideoView } from "../state/video";
 import { commandBlock, present, type Clocks, type ConnView, type Presented } from "../state/view";
-import { VideoFeed, type VideoDeps } from "./videoFeed";
+import { VideoFeed, idleFeedView, type VideoDeps } from "./videoFeed";
 
 export type { VideoDeps } from "./videoFeed";
 
 export interface ControllerDeps<I = unknown> extends Deps {
-  now(): number; // HMI 벽시계 (ms): 메시지 수신 시각, 신선도, 영상 받은 시각·표시 시각(지연 표본)
-  monotonic(): number; // 단조 시계 (ms): 재접속 카운트다운, 명령 결과 대기 경과
+  now(): number; // HMI 벽시계 (ms): 메시지 수신 시각, 신선도, 신규 표적 창, 영상 지연 값(표시한 시각 − capture_ts)
+  monotonic(): number; // 단조 시계 (ms): 재접속 카운트다운, 명령 결과 대기 경과, 영상 경과 판정(보류·수신 없음·지연 창)
   newReqId(): string; // 명령마다 유일한 req_id (ICD 7.2). 보낼 때마다 새로 발급
   video?: VideoDeps<I>; // 없으면 IF-04에 접속하지 않는다
 }
@@ -30,9 +30,6 @@ export type View<I = unknown> = {
   video: VideoView<I>;
   latency: LatencyView;
 } & Presented;
-
-/** IF-04를 쓰지 않는 컨트롤러(deps.video 없음)의 영상 화면: 접속 중, 프레임·표본 없음 */
-const NO_VIDEO = { video: videoView(initialVideo<never>(), { wall: 0, mono: 0 }), latency: latencyView(initialVideo<never>(), { wall: 0, mono: 0 }) };
 
 export class HmiController<I = unknown> {
   private state: HmiState = initialState();
@@ -67,7 +64,7 @@ export class HmiController<I = unknown> {
     const clocks = this.clocks();
     const p = present(this.state, this.conn, clocks);
     this.alerts = reconcile(this.alerts, alertConditions(this.state, this.conn, p.fresh, clocks.wall));
-    const v = this.feed?.view(clocks) ?? NO_VIDEO;
+    const v = this.feed?.view(clocks) ?? idleFeedView;
     return { state: this.state, conn: this.conn, alerts: alertRows(this.alerts), ...v, ...p };
   }
 

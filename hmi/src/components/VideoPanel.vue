@@ -2,7 +2,8 @@
 // 영상 패널 (REQ-AI-001·002, REQ-HMI-008). 어떤 프레임을 어떤 박스와 낼지, 영상 상태 문구는 state/video.ts가 정하고
 // 여기서는 그리기만 한다. 캔버스의 픽셀 크기는 그 JPEG 크기이고 CSS로 패널 폭에 맞춰 같은 비율로 줄인다(레터박스 없음).
 // 박스는 img_w·img_h에 대한 비율(BoxView)에 캔버스 크기를 곱해 그리므로 표시 크기에 비례한다 (ICD 8.3 박스 좌표).
-import { ref, watch } from "vue";
+import { ref } from "vue";
+import { watchShownImage } from "./watchShownImage";
 import type { VideoView } from "../state/video";
 
 const props = defineProps<{ view: VideoView<ImageBitmap> }>();
@@ -29,9 +30,8 @@ function draw() {
   }
 }
 
-// 표시한 프레임이 바뀔 때만 그린다: 화면 판정(IF-03 메시지, tick)마다 view.frame 객체는 새로 만들어지지만 프레임마다
-// 이미지가 다르므로 이미지 정체성으로 본다(박스는 그 프레임을 표시할 때 정해져 바뀌지 않는다). 캔버스가 생긴 직후에도 그린다
-watch(() => [props.view.frame?.image, canvas.value], draw, { flush: "post" });
+// 표시한 프레임(이미지)이 바뀔 때와 캔버스가 생긴 직후에만 그린다 (watchShownImage.ts)
+watchShownImage(() => props.view.frame?.image, canvas, draw);
 </script>
 
 <template>

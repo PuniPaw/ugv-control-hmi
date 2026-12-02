@@ -3,9 +3,7 @@
 // IF-03 연결 끊김 connectionLost(), 기준선 재설정 resyncStarted(). 이 층은 전송 층(net/)을 모른다.
 
 import { connectionEnded, emptyCommandLog, resultReceived, type CommandLog } from "./commands";
-import {
-  parseIf03, type DetectionClass, type If03Message, type LinkState, type Source, type StatsData, type TelemetryData,
-} from "../if03/messages";
+import type { DetectionClass, If03Message, LinkState, Source, StatsData, TelemetryData } from "../if03/messages";
 
 export const TRACK_MAX_POINTS = 3000; // 10Hz 기준 약 5분
 // 상한을 넘으면 이만큼 더 지운다. 메모리 상한(도메인)과 함께, 앞쪽 삭제 횟수를 30초(10Hz)에 한 번으로 묶는다
@@ -207,7 +205,6 @@ export function apply(s0: HmiState, m: If03Message, receivedAt: number): HmiStat
 export function receiveMessage(s: HmiState, m: If03Message | null, receivedAt: number): HmiState {
   return m === null ? { ...s, discarded: s.discarded + 1 } : apply(s, m, receivedAt);
 }
-
 
 export type Freshness = "WAITING" | "FRESH" | "STALE";
 

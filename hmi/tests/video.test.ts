@@ -115,9 +115,12 @@ it("REQ_HMI_008 a closed connection shows disconnected and drops its held and de
   expect(videoView(s, 130).frame?.frameId).toBe(1); // 마지막 프레임(박스 포함)은 흐리게 남는다
   expect(videoView(s, 130).frame?.boxes.length).toBe(1);
   expect(s.held).toEqual([]);
-  // 닫힌 연결의 디코드가 나중에 끝나도(성공·실패 모두) 버림: 표시도 폐기 계수도 없다
-  expect(frameDecoded(s, order3, "late", 140)).toBe(s);
-  expect(frameDecoded(s, order3, null, 140)).toBe(s);
+  // 닫힌 연결의 디코드가 나중에 끝나도(성공·실패 모두) 버림: 표시도 폐기 계수도 없고, 자리만 돌려받는다
+  for (const image of ["late", null]) {
+    const after = frameDecoded(s, order3, image, 140);
+    expect(after).toEqual({ ...s, orphans: [] });
+    expect(frameDecoded(after, order3, image, 150)).toBe(after); // 두 번 끝나지 않는다
+  }
   // 탐지 결과 목록은 그대로: 다시 연결해 그 프레임이 오면 짝이 된다
   s = receive(videoOpened(s, 1000), 9, 9, 1100);
   expect(shownId(s)).toBe(9);
@@ -239,7 +242,7 @@ it("REQ_AI_002 with two decodes in flight a new frame waits as the only latest o
   // 대기가 있을 때 연결이 닫히면 대기도 버리고, 늦게 끝난 디코드는 아무것도 시작하지 않는다
   const closed = videoClosed(s);
   expect(closed.waiting).toBeNull();
-  expect(V.frameDecoded(closed, o50, "late", T(300))).toEqual({ state: closed, decode: null });
+  expect(V.frameDecoded(closed, o50, "late", T(300)).decode).toBeNull();
   let r = V.frameDecoded(s, o50, "img50", T(300)); // 하나 끝남 → 대기 53 시작
   expect(r.decode).not.toBeNull();
   const o53 = r.decode!.order;
@@ -251,6 +254,27 @@ it("REQ_AI_002 with two decodes in flight a new frame waits as the only latest o
   s = V.frameDecoded(r.state, o53, "img53", T(500)).state;
   expect(heldIds(s)).toEqual([50, 53]);
   expect(videoView(s, 500).discarded).toBe(1); // 디코드 실패 51만. 대기에서 버린 52는 세지 않는다
+});
+
+it("REQ_AI_002 decodes still running from a closed connection count toward the limit of two until they end", () => {
+  // 브라우저 디코드는 연결이 닫혀도 끝날 때까지 돈다: 재접속 뒤에도 실제 진행 중인 디코드는 2개까지 (2차 리뷰 지적 2)
+  let s = opened(0);
+  const [a, o1] = arrive(s, 1, 1);
+  const [b, o2] = arrive(a, 2, 2);
+  s = V.videoOpened(videoClosed(b), T(1000)); // 1·2 디코드 중에 끊김 → 재접속
+  let r = frameArrived(s, frameBytes(3, 3));
+  expect(r.decode).toBeNull(); // 닫힌 연결의 디코드 2개가 아직 돈다: 대기
+  r = V.frameDecoded(r.state, o1, "late1", T(1200)); // 하나 끝남 → 대기 3 시작
+  expect(r.decode).not.toBeNull();
+  const o3 = r.decode!.order;
+  r = frameArrived(r.state, frameBytes(4, 4));
+  expect(r.decode).toBeNull(); // 진행 중: 닫힌 연결의 2 + 새 연결의 3
+  r = V.frameDecoded(r.state, o2, null, T(1300)); // 닫힌 연결의 실패: 폐기로 세지 않고 자리만
+  expect(r.state.discarded).toBe(0);
+  expect(r.decode).not.toBeNull(); // 대기 4 시작
+  s = V.frameDecoded(r.state, o3, "img3", T(1400)).state;
+  expect(heldIds(s)).toEqual([3]);
+  expect(imagesOf(s).has("late1")).toBe(false); // 닫힌 연결의 결과는 상태에 들어가지 않는다 (호출자가 해제)
 });
 
 it("REQ_AI_002 the hold deadline and no-video follow the monotonic clock, while latency uses the wall clock", () => {

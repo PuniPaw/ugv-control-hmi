@@ -31,7 +31,8 @@ interface Timer { fn: () => void; ms: number; done: boolean; url: string }
  * 두 연결(GW·영상)이 같은 setTimer를 쓰므로 타이머마다 어느 연결이 걸었는지 적는다(등록 순서에 기대지 않음).
  * 연결이 타이머를 거는 때는 소켓을 연 직후와 소켓 사건·타이머 발화 처리 중뿐이므로, 그때의 연결을 current로 둔다
  */
-function harness() {
+/** throwingDecodes: 동기로 throw할 decode 호출 번호(0부터) */
+function harness(throwingDecodes: number[] = []) {
   let wall = 1_000_000; // 벽시계 (시험마다 단조 시계와 따로 움직일 수 있다)
   let mono = 0;
   let current = "";
@@ -40,6 +41,7 @@ function harness() {
   const decodes: Array<{ bytes: number[]; startedAt: number; ok: (img: Img) => void; fail: () => void; settled: boolean }> = [];
   const released: string[] = [];
   let last: View<Img> | null = null;
+  let calls = 0;
   const c = new HmiController<Img>(
     GW_URL,
     {
@@ -67,11 +69,13 @@ function harness() {
       clearTimer: (h) => ((h as Timer).done = true),
       video: {
         url: VIDEO_URL,
-        decode: (jpeg) =>
-          new Promise<Img>((ok, fail) => {
+        decode: (jpeg) => {
+          if (throwingDecodes.includes(calls++)) throw new Error("sync decode failure");
+          return new Promise<Img>((ok, fail) => {
             const d = { bytes: [...jpeg], startedAt: mono, settled: false, ok: (img: Img) => ((d.settled = true), ok(img)), fail: () => ((d.settled = true), fail(new Error("decode"))) };
             decodes.push(d);
-          }),
+          });
+        },
         release: (img) => released.push(img.id),
       },
     },
@@ -298,6 +302,21 @@ it("REQ_AI_002 the hold deadline in the controller follows the monotonic clock w
     h.c.videoTick();
   }
   expect(h.view().video.frame?.frameId).toBe(1); // 경과 0.5s(단조 시계)에 표시
+});
+
+it("REQ_HMI_008 a decoder that throws synchronously counts as a decode failure and frees its slot", async () => {
+  const h = harness([0, 1]); // 처음 두 디코드가 동기로 throw
+  h.c.start();
+  h.video().open();
+  for (const id of [1, 2, 3]) h.video().deliver(frameBytes(id, id));
+  await flush();
+  expect(h.view().video.discarded).toBe(2); // 규칙 4로 셈
+  expect(h.decodes.length).toBe(1); // 자리가 남아 3은 디코드를 시작함
+  h.decodes[0]!.ok({ id: "f3" });
+  await flush();
+  h.advance(500);
+  h.c.videoTick();
+  expect(h.view().video.frame?.frameId).toBe(3);
 });
 
 it("REQ_HMI_004 detector link alerts and a new target advisory come through the controller and the target clears by tick", () => {

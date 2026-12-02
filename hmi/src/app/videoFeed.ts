@@ -2,14 +2,14 @@
 // 순수 상태(state/video.ts) + 실제 디코드 + 이미지 해제. HmiController가 하나 가지고, IF-03 detection을 넘겨준다.
 //
 // 상태와 실제 비동기 작업을 한 경로로 묶는다: 디코드는 순수 전이가 돌려준 Step.decode만 시작하므로 상태의
-// "디코드 중"(최대 2)이 실제 진행 중인 디코드와 같다. 이미지는 상태가 바뀔 때마다 commit()이 이전 상태(와 방금
+// 디코드 수(이 연결의 decoding + 닫힌 연결에서 남은 orphans, 최대 2)가 실제 진행 중인 디코드와 같다. 이미지는 상태가 바뀔 때마다 commit()이 이전 상태(와 방금
 // 디코드된 이미지)에 있고 새 상태에 없는 것을 해제한다.
 
 import type { DetectionData } from "../if03/messages";
 import { WsConnection, type ConnEvent, type Deps } from "../net/wsConnection";
 import {
-  detectionReceived, frameArrived, frameDecoded, imagesOf, initialVideo, latencyView, videoClosed, videoOpened, videoTick,
-  videoView, type LatencyView, type Step, type VideoState, type VideoView,
+  detectionReceived, frameArrived, frameDecoded, imagesOf, initialVideo, latencyView, videoClosed, videoOpened, videoStopped,
+  videoTick, videoView, type LatencyView, type Step, type VideoState, type VideoView,
 } from "../state/video";
 import type { Clocks } from "../state/view";
 
@@ -24,6 +24,16 @@ export interface FeedDeps<I> extends Deps {
   clocks(): Clocks;
   video: VideoDeps<I>;
 }
+
+export interface FeedView<I> {
+  video: VideoView<I>;
+  latency: LatencyView;
+}
+
+const feedView = <I>(s: VideoState<I>, t: Clocks): FeedView<I> => ({ video: videoView(s, t), latency: latencyView(s, t) });
+
+/** 영상 경로가 없는 컨트롤러(IF-04에 접속하지 않음)의 화면: 접속 중, 프레임·표본 없음 */
+export const idleFeedView: FeedView<never> = feedView(initialVideo<never>(), { wall: 0, mono: 0 });
 
 export class VideoFeed<I> {
   private state: VideoState<I> = initialVideo();
@@ -49,7 +59,7 @@ export class VideoFeed<I> {
   /** 연결을 닫고 모든 이미지를 해제한다 (화면의 마지막 프레임 포함). 진행 중이던 디코드의 결과도 끝나는 대로 해제된다 */
   stop(): void {
     this.connection.stop();
-    this.commit({ ...videoClosed(this.state), shown: null });
+    this.commit(videoStopped(this.state));
   }
 
   /** IF-03에서 받은 detection. 화면은 호출자(HmiController.onText)가 한 번 낸다 */
@@ -62,8 +72,8 @@ export class VideoFeed<I> {
     this.emitIfChanged(() => this.commit(videoTick(this.state, this.deps.clocks())));
   }
 
-  view(t: Clocks): { video: VideoView<I>; latency: LatencyView } {
-    return { video: videoView(this.state, t), latency: latencyView(this.state, t) };
+  view(t: Clocks): FeedView<I> {
+    return feedView(this.state, t);
   }
 
   private onMessage(data: unknown): void {
@@ -91,7 +101,14 @@ export class VideoFeed<I> {
     if (d === null) return;
     const done = (image: I | null) =>
       this.emitIfChanged(() => this.run(frameDecoded(this.state, d.order, image, this.deps.clocks()), image ?? undefined));
-    this.deps.video.decode(d.jpeg).then(done, () => done(null));
+    // 동기로 throw하는 decode도 실패로 끝내 자리를 돌려받는다 (끝남은 늘 비동기로: 전이 도중에 다시 들어오지 않게)
+    let pending: Promise<I>;
+    try {
+      pending = this.deps.video.decode(d.jpeg);
+    } catch (e) {
+      pending = Promise.reject(e);
+    }
+    pending.then(done, () => done(null));
   }
 
   /** 상태를 바꾸고, 이전 상태와 incoming에 있던 이미지 중 새 상태에 없는 것을 해제한다 */
