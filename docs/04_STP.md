@@ -4,9 +4,9 @@
 |---|---|
 | 문서번호 | UGVC-STP-001 |
 | 시스템 | AI 표적 탐지 기반 UGV 원격 관제 시스템 (가칭 UGVC) |
-| 버전 | v0.40 (초안) |
+| 버전 | v0.41 (초안) |
 | 작성일 | 2026-11-10 |
-| 관련 문서 | UGVC-SRS-001 v0.17, UGVC-ICD-001 v0.21, UGVC-SDD-001 v0.10.1, ADR-001, ADR-002 |
+| 관련 문서 | UGVC-SRS-001 v0.17, UGVC-ICD-001 v0.22, UGVC-SDD-001 v0.10.2, ADR-001, ADR-002 |
 
 ## 개정 이력
 
@@ -52,6 +52,7 @@
 | v0.38 | 2026-11-29 | PR #71 1차 리뷰 반영: TC-HMI-001-13의 경로점 0개는 새 SIM의 route를 받은 뒤 확인(이전 SIM의 빈 경로가 이전 값으로 남아 있어서), SIM 정지·GW 두절은 잰 시간이 Failsafe 3.0s 미만이어야 하고 넘으면 판정 불가로 실패, 회복 뒤 두 점은 첫 점 도착 뒤와 같은 레이어 좌표 |
 | v0.39 | 2026-12-02 | HMI 영상 연결(SDD v0.10 8.8): 3.28 TC-AI-001(짝 열쇠 둘 다, 박스 비율), 3.29 TC-AI-002(0.5s 보류·결과 먼저·앞 프레임 버림·기한 지난 것 중 가장 뒤·상한 32·8·2·새 연결 순서, 50ms 판정 0.5~0.55s), 3.30 TC-HMI-008(규칙 1~4·capture_ts·영상 수신 없음·연결 끊김·재접속·이미지 해제, 시연 점검 1단계 영상 연결 끊김), 3.31 TC-PERF-002(최근접 순위 p50·p95, 10초 창 경계, 결과 없이 표시한 수) 추가. 3.23에 TC-HMI-004-08~11(탐지 노드 링크 LOST·DEGRADED, 신규 표적 1.0s, 컨트롤러 경로, 시연 점검 1단계 탐지 노드 LOST) 추가하고 범위 문단 삭제. TC-HMI-007-04는 연결이 메시지를 그대로 넘기게 되어(`WsConnection`) 컨트롤러 시험으로 옮김. `gwConnection.test.ts`를 `wsConnection.test.ts`로 이름을 바꿈(옮긴 TC-HMI-007-04 말고는 시험 이름 그대로). 1.2 범위 표 |
 | v0.40 | 2026-12-02 | PR #75 1차 리뷰 반영(ICD v0.21, SDD v0.10.1): TC-AI-002-05를 결과 32·보류 8로 줄이고 디코드 중 상한은 TC-AI-002-09(디코드 중 2개면 대기 가장 최근 1개, 끝나면 시작, 대기에서 버린 것은 세지 않음, 닫힘)로. TC-AI-002-10(기한·영상 수신 없음은 단조 시계, 지연 값은 벽시계), TC-AI-002-11(디코드 D = 50·150·201·250·1000ms 회귀: 진행 중 2개 이하, 영상 수신 중 유지, 표시 수, 역행 없음), TC-AI-002-12(컨트롤러에서 벽시계 −1시간에도 기한 0.5s) 추가. TC-HMI-008-09는 타이머를 건 연결로 고르고, TC-HMI-008-11에 화면 프레임 교체와 `stop` 해제를 더함 |
+| v0.41 | 2026-12-02 | PR #75 2차 리뷰 반영(ICD v0.22, SDD v0.10.2): TC-AI-001-03(같은 이미지로 새 화면 판정이 와도 다시 그리지 않음, 실제 Vue watch), TC-AI-002-13(닫힌 연결의 진행 중 디코드도 상한 2개에 셈, 끝나면 대기 시작, 폐기로 세지 않음), TC-HMI-008-14(동기로 throw하는 디코드는 실패로 세고 자리를 돌려받음) 추가. TC-AI-002-11 기대 식의 근거를 평균 표시 간격으로 바로잡음 |
 
 ---
 
@@ -574,6 +575,7 @@ U는 vitest(`state/video.ts` 순수 함수). 기대값은 ICD 8.3의 값을 그�
 |---|---|---|---|---|
 | TC-AI-001-01 | U | 결과 (5, 1000)·(6, 2000)이 있는데 프레임 (5, 2000) 도착, 이어서 결과 (5, 2000)(객체 2개) | 앞의 둘과 짝짓지 않고 보류, (5, 2000) 결과가 오면 박스 2개와 함께 표시 | `video.test.ts > REQ_AI_001 a result is paired only with the frame whose frame_id and capture_ts are both equal` |
 | TC-AI-001-02 | U | img 640 × 480의 박스 (64, 48, 320, 240)를 320 × 240으로 표시 / img 100 × 50, 박스 (10, 5, 50, 25) | 화면 좌표 (32, 24, 160, 120) / 비율 (0.1, 0.1, 0.5, 0.5), class·신뢰도 그대로 | `video.test.ts > REQ_AI_001 box coordinates are proportional to the displayed size against the detection img_w and img_h` |
+| TC-AI-001-03 | U | `watchShownImage`(실제 Vue `watch`): 첫 프레임 뒤 캔버스 생김, 같은 이미지의 새 화면 판정 5번, 다음 프레임 | 그리기 1회, 그대로 1회, 2회 | `watchShownImage.test.ts > REQ_AI_001 the video canvas redraws only when the shown image changes, not on every new view` |
 
 ### 3.29 REQ-AI-002 결과를 최대 0.5s 기다려 표시, 늦은 결과는 그리지 않음 (HMI)
 
@@ -591,8 +593,9 @@ U는 vitest(`state/video.ts`, `HmiController`에 IF-03·IF-04 가짜 소켓과 �
 | TC-AI-002-08 | U | HmiController: 결과 없는 프레임, 50ms마다 `videoTick` | 받은 뒤 500ms 이상 550ms 이하에 박스 없이 표시, 결과 없이 표시한 수 1 | `videoController.test.ts > REQ_AI_002 without a result the frame is shown without boxes by the 50ms video tick 0.5 to 0.55s after it is received` |
 | TC-AI-002-09 | U | 50·51 도착(디코드 시작), 52·53 도착, 그 상태에서 닫힘 / 50 디코드 성공, 51 실패, 53 성공 | 52·53은 디코드를 시작하지 않고 53만 대기(52 버림) / 닫으면 대기도 버리고 늦은 디코드는 아무것도 시작하지 않음 / 50이 끝나면 53 시작, 51 실패로는 시작할 것 없음, 보류 50·53, 폐기 수 1(51만) | `video.test.ts > REQ_AI_002 with two decodes in flight a new frame waits as the only latest one and starts when a decode ends` |
 | TC-AI-002-10 | U | 단조 100ms에 받은 프레임, 벽시계 −1시간에 단조 600ms 판정 / 단조 1100·1101ms / 벽시계 5000040ms에 결과와 함께 표시(capture_ts 4999900) | 박스 없이 표시 / 수신 중, 수신 없음(벽시계와 무관) / 지연 140ms | `video.test.ts > REQ_AI_002 the hold deadline and no-video follow the monotonic clock, while latency uses the wall clock` |
-| TC-AI-002-11 | U | HmiController: 10fps 프레임, 50ms 판정, 디코드가 D = 50·150·201·250·1000ms 걸리는 5초(사건 순서대로, 결과 없음) | 진행 중 디코드 2개 이하, 2초 뒤부터 영상 수신 중만, 표시한 프레임 ⌊(4500 − D) / max(100, D/2)⌋ − 2개 이상, 표시 순서 역행 없음 (1차 리뷰 재현: D ≥ 201에서 0장) | `videoController.test.ts > REQ_AI_002 frames keep showing when a decode takes longer than the frame interval` |
+| TC-AI-002-11 | U | HmiController: 10fps 프레임, 50ms 판정, 디코드가 D = 50·150·201·250·1000ms 걸리는 5초(사건 순서대로, 결과 없음) | 진행 중 디코드 2개 이하, 2초 뒤부터 영상 수신 중만, 표시한 프레임 ⌊(4500 − D) / max(100, D/2)⌋ − 2개 이상(평균 표시 간격 대략 max(100ms, D/2). 두 디코드가 짝지어 끝나 간격은 번갈아 나옴), 표시 순서 역행 없음 (1차 리뷰 재현: D ≥ 201에서 0장) | `videoController.test.ts > REQ_AI_002 frames keep showing when a decode takes longer than the frame interval` |
 | TC-AI-002-12 | U | HmiController: 프레임을 받은 뒤 벽시계 −1시간, 50ms 판정 10번 | 단조 0.5s에 표시 | `videoController.test.ts > REQ_AI_002 the hold deadline in the controller follows the monotonic clock when the wall clock steps back` |
+| TC-AI-002-13 | U | 1·2 디코드 중에 닫힘 → 재접속, 3 도착, 1 성공, 4 도착, 2 실패, 3 성공 | 3은 대기(닫힌 연결의 디코드 2개), 1이 끝나면 3 시작, 4는 대기, 2 실패는 폐기로 세지 않고 4 시작, 보류 3, 닫힌 연결의 결과는 상태에 없음 | `video.test.ts > REQ_AI_002 decodes still running from a closed connection count toward the limit of two until they end` |
 
 ### 3.30 REQ-HMI-008 IF-04 연결 감시·재접속·수신 검증·영상 수신 없음 (HMI)
 
@@ -613,6 +616,7 @@ U는 vitest, D는 시연 점검. DET와 함께 하는 시연 점검(영상 수�
 | TC-HMI-008-11 | U | HmiController: 1·2 디코드, 2 표시, 4 표시, 5 디코드 중 연결 닫힘 뒤 디코드 끝, 재접속해 6 디코드 중 `stop` 뒤 디코드 끝 | 1(버림)·2(교체)·5(닫힌 연결의 늦은 결과) 해제, 화면의 4는 흐리게 남음, `stop`에서 4 해제, 6도 끝나는 대로 해제, 화면 프레임 없음 | `videoController.test.ts > REQ_HMI_008 images are released once dropped, replaced or decoded after the connection closed` |
 | TC-HMI-008-12 | U | 페이지 호스트 10.0.0.5, 빈 호스트, 빌드 변수 지정 | `ws://10.0.0.5:8081/video`, `ws://127.0.0.1:8081/video`, 지정한 주소 | `wsConnection.test.ts > REQ_HMI_008 default video URL is the page host on port 8081 path /video, override wins` |
 | TC-HMI-008-13 | D | 실제 GW·HMI, DET 없음(아무도 듣지 않는 IF-04 포트) | 영상 패널 `data-status` DISCONNECTED(경고로 올라가지 않음) | `hmi/e2e/smoke.mjs` 1단계 |
+| TC-HMI-008-14 | U | HmiController: 처음 두 decode 호출이 동기로 throw, 프레임 1·2·3 | 폐기 수 2, 3은 디코드를 시작해 0.5s 뒤 표시 | `videoController.test.ts > REQ_HMI_008 a decoder that throws synchronously counts as a decode failure and frees its slot` |
 
 ### 3.31 REQ-PERF-002 캡처 → 결과와 함께 표시 지연 p50·p95 (HMI)
 
