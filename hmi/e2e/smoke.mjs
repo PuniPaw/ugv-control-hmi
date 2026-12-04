@@ -283,10 +283,13 @@ async function scenario(browser) {
       if (id && window.__videoLog.at(-1)?.frameId !== Number(id)) {
         window.__videoLog.push({ frameId: Number(id), boxes: Number(v.dataset.boxCount), withResult: v.dataset.withResult });
       }
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-frame-id"] });
+    // 경고 목록의 추가·문구 변화만 본다 (영상 프레임 변화와 무관하게)
+    new MutationObserver(() => {
       for (const a of document.querySelectorAll('[data-testid="alerts-advisory"] [data-testid="alert"][data-kind="NEW_TARGET"][data-level="ADVISORY"]')) {
         window.__newTargets.add(a.querySelector(".text")?.textContent?.trim());
       }
-    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-frame-id"] });
+    }).observe(document, { subtree: true, childList: true, characterData: true });
     window.__banners = [];
     const record = () => {
       const el = document.querySelector('[data-testid="banner-text"]');
@@ -349,8 +352,11 @@ async function scenario(browser) {
   const [p50, p95, samples] = [await latencyMs("latency-p50"), await latencyMs("latency-p95"), Number(await page.getByTestId("latency-samples").innerText())];
   const noResult = Number(await page.getByTestId("latency-no-result").innerText());
   const skew = await page.evaluate(() => window.__clockSkew);
-  step(`   탐지 지연 p50 ${p50 - skew}ms · p95 ${p95 - skew}ms (최근 10초 표본 ${samples}개, 결과 없이 표시 ${noResult}개${skew ? `, 페이지 시계 ${skew}ms를 뺀 값` : ""})`);
-  if (!(samples >= 30 && 0 <= p50 - skew && p50 <= p95 && p95 - skew < 1000)) throw new Error(`1b: 탐지 지연 p50 ${p50}, p95 ${p95}, 표본 ${samples}, 시계 ${skew}`);
+  const [trueP50, trueP95] = [p50 - skew, p95 - skew]; // 페이지 시계를 옮긴 만큼 뺀 값
+  step(`   탐지 지연 p50 ${trueP50}ms · p95 ${trueP95}ms (최근 10초 표본 ${samples}개, 결과 없이 표시 ${noResult}개${skew ? `, 페이지 시계 ${skew}ms를 뺀 값` : ""})`);
+  if (!(samples >= 30 && 0 <= trueP50 && trueP50 <= trueP95 && trueP95 < 1000)) throw new Error(`1b: 탐지 지연 p50 ${trueP50}, p95 ${trueP95}, 표본 ${samples}, 시계 ${skew}`);
+  // 결과 없이 표시한 수: 0 이상 정수이고, 위 표시 판정(절반 넘게 결과와 함께)과 같이 결과와 함께 표시한 수보다 적다
+  if (!(Number.isInteger(noResult) && noResult >= 0 && noResult < samples)) throw new Error(`1b: 결과 없이 표시 ${noResult}개, 표본 ${samples}개`);
   await checkPage(page);
 
   step("2. SIM 10Hz 송신(STANDBY 기동) → WAYPOINT로 주행: 차량 링크 CONNECTED, 유실률·모드·배터리 표시, 마커와 궤적 이동, 차량 값 진하게");

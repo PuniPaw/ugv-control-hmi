@@ -4,9 +4,9 @@
 |---|---|
 | 문서번호 | UGVC-STP-001 |
 | 시스템 | AI 표적 탐지 기반 UGV 원격 관제 시스템 (가칭 UGVC) |
-| 버전 | v0.45 (초안) |
+| 버전 | v0.46 (초안) |
 | 작성일 | 2026-11-10 |
-| 관련 문서 | UGVC-SRS-001 v0.17, UGVC-ICD-001 v0.22, UGVC-SDD-001 v0.10.5, ADR-001, ADR-002, ADR-004 |
+| 관련 문서 | UGVC-SRS-001 v0.17, UGVC-ICD-001 v0.22, UGVC-SDD-001 v0.10.6, ADR-001, ADR-002, ADR-004 |
 
 ## 개정 이력
 
@@ -57,6 +57,7 @@
 | v0.43 | 2026-12-02 | PR #74 1차 리뷰 반영(SDD v0.10.4): TC-AI-005-10(느리게 읽는 HMI 20·30 KB/s: 끊기지 않음, 버림, 받은 프레임 늦음 1.0s 이하)·TC-AI-005-11(핸드셰이크 중 연결이 있어도 stop 1.0s 안)·TC-AI-004-17(넘치는 탐지기 값) 추가. TC-AI-005-08은 HMI 수신 버퍼 4 KiB로 결정적(버림 ≥ 20), 키운 프레임 제거, 수준을 U로(2.1의 I는 GW 실행 파일). TC-AI-005-05는 거절 사유 기록도 확인. TC-AI-004-15 기대값은 스텁 표에서 옮긴 리터럴. 2.2에 `VideoServer` 실제 소켓 예외. TC-AI-004-16을 -15 뒤로 |
 | v0.44 | 2026-12-02 | PR #74 2차 리뷰 반영(SDD v0.10.5): TC-AI-005-06은 거절 기록(`rejected 503` 2줄)도 확인, TC-AI-005-11의 기록 사유는 `server shutdown`. TC-AI-005-10의 HMI 수신 버퍼 4 KiB가 빼 둔 경우(HMI가 늦게 비움)는 SDD 10.5 한계와 이슈 #79 |
 | v0.45 | 2026-12-02 | 시연 점검에 DET 통합: 1b단계(DET 기동)와 7단계(DET 정지) 추가, 4장을 13단계로. TC-AI-001-04(표시 프레임별 박스 수가 스텁 패턴과 같음)·TC-HMI-004-12(신규 표적 ADVISORY 네 클래스, DET 정지 뒤 탐지 노드 LOST CAUTION)·TC-HMI-008-15(DET 기동 뒤 영상 수신 중, 정지 뒤 영상 연결 끊김과 마지막 프레임 흐림)·TC-PERF-002-02(실측 p50·p95 출력) 추가. 단계 끝 점검에 HMI 영상 폐기 0 추가 |
+| v0.46 | 2026-12-04 | PR #81 1차 리뷰 반영: TC-PERF-002-02에 결과 없이 표시한 수 판정(0 이상 정수, 표본 수 미만) 추가. 관련 문서 SDD v0.10.6 |
 
 ---
 
@@ -634,7 +635,7 @@ U는 vitest(`state/video.ts`). 표본은 결과와 함께 표시한 시각(디�
 | TC ID | 수준 | 내용 | 기대 결과 | 테스트 |
 |---|---|---|---|---|
 | TC-PERF-002-01 | U | 표본 없음 / 지연 20·30·…·210ms 프레임 20개와 결과 없이 표시 1개, 21200ms에 판정 / 경계 12130 + 10000ms와 그 1ms 뒤 / 창이 모두 지난 뒤 | 모두 "—"·0 / 최근 10초 9개, p50 170·p95 210(최근접 순위), 결과 없이 1 / 9개, 그 뒤 8개(p50 170) / "—"·0 | `video.test.ts > REQ_PERF_002 latency p50 and p95 by nearest rank over the last 10s with the sample count and frames shown without results` |
-| TC-PERF-002-02 | D | 실제 DET·GW·HMI 한 PC, DET 기동 6s 뒤 상태 패널 `latency-p50`·`latency-p95`·`latency-samples`·`latency-no-result`를 읽음. 표시 시각과 capture_ts가 둘 다 벽시계라 페이지 시계를 옮긴 만큼(`--clock-skew`) 빼서 판정 | 표본 30개 이상, 0ms ≤ p50 ≤ p95 < 1000ms, 값 출력. 변이 확인: 지연 계산에 2000ms를 더하면 실패 | `hmi/e2e/smoke.mjs` 1b단계 |
+| TC-PERF-002-02 | D | 실제 DET·GW·HMI 한 PC, DET 기동 6s 뒤 상태 패널 `latency-p50`·`latency-p95`·`latency-samples`·`latency-no-result`를 읽음. 표시 시각과 capture_ts가 둘 다 벽시계라 페이지 시계를 옮긴 만큼(`--clock-skew`) 빼서 판정 | 표본 30개 이상, 0ms ≤ p50 ≤ p95 < 1000ms, 결과 없이 표시한 수는 0 이상 정수이고 표본 수 미만, 값 출력. 변이 확인: 지연 계산에 2000ms를 더하면 실패 | `hmi/e2e/smoke.mjs` 1b단계 |
 
 ### 3.32 REQ-AI-004 프레임마다 DETECTION, 송신 규칙 (DET)
 

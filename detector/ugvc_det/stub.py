@@ -5,6 +5,7 @@ PERIOD프레임(10Hz에서 5초)마다 같은 패턴을 되풀이한다. 패턴�
   - 신뢰도 0.30 객체는 임계값 미만이라 DETECTION에 실리지 않아야 한다
   - 모든 클래스가 1.0초(10프레임) 넘게 사라졌다 다시 나타난다(SRS 표 3-1 신규 표적)
 박스 좌표는 640 × 480 프레임 기준이다. `tools/gen_det_frames.py`가 같은 패턴을 영상 프레임에 그린다.
+패턴을 바꾸면 시연 점검 `hmi/e2e/smoke.mjs`의 `stubBoxCount`(프레임별 박스 수 기대값)도 함께 고친다.
 """
 from __future__ import annotations
 
