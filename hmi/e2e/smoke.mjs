@@ -1,11 +1,12 @@
-// HMI 시연 점검 (STP 수준 D: TC-HMI-001-03·13, TC-HMI-002-03, TC-HMI-003-08, TC-HMI-004-07·11, TC-HMI-006-01, TC-HMI-006-11, TC-HMI-008-13, TC-CMD-001-08·09, TC-CMD-004-02)
-// 실제 GW + SIM + HMI(vite dev)를 띄우고 브라우저(Playwright chromium)로 화면을 확인한다.
+// HMI 시연 점검 (STP 수준 D: TC-HMI-001-03·13, TC-HMI-002-03, TC-HMI-003-08, TC-HMI-004-07·11·12, TC-HMI-006-01, TC-HMI-006-11,
+// TC-HMI-008-13·15, TC-CMD-001-08·09, TC-CMD-004-02, TC-AI-001-04, TC-PERF-002-02)
+// 실제 GW + SIM + DET + HMI(vite dev)를 띄우고 브라우저(Playwright chromium)로 화면을 확인한다.
 //
 //   node e2e/smoke.mjs [--screenshot <png>] [--clock-skew <ms>]
 //
 // --clock-skew: 페이지의 Date.now()를 그만큼 옮긴다 (HMI PC 시계가 GW PC와 다른 배치, REQ-HMI-006).
 //
-// 전제: gateway/build/ugvc_gateway 빌드, python3, playwright 패키지(전역이면 NODE_PATH=$(npm root -g)).
+// 전제: gateway/build/ugvc_gateway 빌드, python3(DET는 websockets 패키지), playwright 패키지(전역이면 NODE_PATH=$(npm root -g)).
 // 포트는 모두 OS가 고른 빈 포트를 쓴다 (개발 중인 GW·HMI와 충돌하지 않는다).
 // 판정은 화면 문구의 부분 일치가 아니라 data-level·data-stale 속성으로 한다.
 import { spawn } from "node:child_process";
@@ -90,6 +91,25 @@ function startSim(ports, extraArgs = []) {
   sim.stdout.resume(); // 사건 기록은 버린다 (파이프가 차서 SIM이 막히면 HEARTBEAT를 못 읽어 Failsafe로 오판)
   sim.stderr.resume();
   return sim;
+}
+
+/** 결정적 스텁 탐지기(ADR-004)의 프레임별 박스 수: 스텁 패턴(detector/ugvc_det/stub.py)에서 신뢰도 0.30 객체는 임계값 미만이라 빠진다 */
+function stubBoxCount(frameId) {
+  const k = frameId % 50;
+  if (k >= 10 && k <= 24) return 1; // PERSON (VEHICLE 0.30은 빠짐)
+  if (k >= 30 && k <= 44) return 3; // VEHICLE, ARMORED_VEHICLE, UNKNOWN(표에 없는 클래스)
+  return 0;
+}
+
+async function startDet(ports, videoPort) {
+  // DET는 DETECTION(IF-02)을 GW 탐지 포트로, 영상(IF-04)을 HMI가 접속할 포트에서 연다. 스텁 영상 50장을 10Hz로 순환
+  const det = run("python3", ["-m", "ugvc_det", "--gw-port", String(ports.detector), "--video-port", String(videoPort)], {
+    cwd: resolve(REPO, "detector"),
+    env: { ...process.env, PYTHONPATH: `${resolve(REPO, "python")}:.` },
+  });
+  det.stdout.resume(); // 송신 오류 기록(GW가 멈춘 동안 send_error)은 버린다
+  await waitOutput(det, "stderr", /IF-04 ws:\/\/[^:]+:\d+\/video/, "DET");
+  return det;
 }
 
 async function startVite(port, gwUrl, videoUrl) {
@@ -184,13 +204,15 @@ function checkPageErrors() {
   if (pageErrors.length) throw new Error(`페이지 오류: ${pageErrors.join(" | ")}`);
 }
 
-/** 단계 끝 점검: 페이지 오류가 없고, HMI가 형식 오류로 폐기한 IF-03 메시지가 없다
- * (상태 패널의 폐기 칸은 1개 이상일 때만 나타난다, REQ-HMI-007). 폐기 0은 GW가 보내는 모든 type
- * (SIM이 1Hz로 보내는 route 포함)을 HMI가 알아듣는지 본다 */
+/** 단계 끝 점검: 페이지 오류가 없고, HMI가 형식 오류로 폐기한 IF-03 메시지와 IF-04 영상 메시지가 없다
+ * (폐기 칸은 1개 이상일 때만 나타난다, REQ-HMI-007·008). 폐기 0은 GW가 보내는 모든 type
+ * (SIM이 1Hz로 보내는 route, DET 결과를 중계한 detection 포함)과 DET 영상을 HMI가 알아듣는지 본다 */
 async function checkPage(page) {
   checkPageErrors();
-  const shown = page.getByTestId("discarded");
-  if (await shown.count()) throw new Error(`HMI가 IF-03 메시지를 폐기함: ${await shown.textContent()}`);
+  for (const [testId, what] of [["discarded", "IF-03 메시지"], ["video-discarded", "IF-04 영상 메시지"]]) {
+    const shown = page.getByTestId(testId);
+    if (await shown.count()) throw new Error(`HMI가 ${what}를 폐기함: ${await shown.textContent()}`);
+  }
 }
 
 async function scenario(browser) {
@@ -198,8 +220,9 @@ async function scenario(browser) {
   let gw = await startGateway(ports, 0);
   const vitePort = await freePort();
   const gwWsPort = gw.wsPort;
-  // DET는 띄우지 않는다: 아무도 듣지 않는 포트로 IF-04를 연결시켜 "영상 연결 끊김"을 확인 (DET 기동은 DET 병합 뒤)
-  await startVite(vitePort, `ws://127.0.0.1:${gw.wsPort}/ws`, `ws://127.0.0.1:${await freePort()}/video`);
+  // IF-04 포트는 1단계에서 아무도 듣지 않고("영상 연결 끊김"), 1b단계에 DET가 이 포트를 연다
+  const videoPort = await freePort();
+  await startVite(vitePort, `ws://127.0.0.1:${gw.wsPort}/ws`, `ws://127.0.0.1:${videoPort}/video`);
 
   const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
   page.on("pageerror", (e) => pageErrors.push(e.message));
@@ -250,6 +273,23 @@ async function scenario(browser) {
     new MutationObserver(recordLostAlert).observe(document, {
       subtree: true, childList: true, attributes: true, attributeFilter: ["data-state"],
     });
+    // 영상 패널(1b): 표시한 프레임이 바뀔 때마다 그 프레임의 박스 수와 결과 여부. Vue가 한 번에 고친 속성을 함께 읽는다
+    window.__videoLog = [];
+    // 신규 표적 경고(1b): 아래 자리(alerts-advisory)에 ADVISORY로 나타난 문구. 1.0초 창이라 짧게만 보인다
+    window.__newTargets = new Set();
+    new MutationObserver(() => {
+      const v = document.querySelector('[data-testid="video-panel"]');
+      const id = v?.dataset.frameId;
+      if (id && window.__videoLog.at(-1)?.frameId !== Number(id)) {
+        window.__videoLog.push({ frameId: Number(id), boxes: Number(v.dataset.boxCount), withResult: v.dataset.withResult });
+      }
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-frame-id"] });
+    // 경고 목록의 추가·문구 변화만 본다 (영상 프레임 변화와 무관하게)
+    new MutationObserver(() => {
+      for (const a of document.querySelectorAll('[data-testid="alerts-advisory"] [data-testid="alert"][data-kind="NEW_TARGET"][data-level="ADVISORY"]')) {
+        window.__newTargets.add(a.querySelector(".text")?.textContent?.trim());
+      }
+    }).observe(document, { subtree: true, childList: true, characterData: true });
     window.__banners = [];
     const record = () => {
       const el = document.querySelector('[data-testid="banner-text"]');
@@ -270,6 +310,53 @@ async function scenario(browser) {
   // DET 없음: GW가 보낸 DETECTOR link_status LOST로 CAUTION (SRS 표 3-1, 받은 값이므로 경고). 영상 상태는 영상 패널에만
   await expectAlert(page, "DETECTOR_LOST", "ACTIVE");
   await expectAttr(page, "video-panel", "data-status", "DISCONNECTED");
+  await checkPage(page);
+
+  step("1b. DET 기동: 탐지 노드 링크 CONNECTED, 영상 수신 중, 표시 프레임의 박스 수가 스텁과 같음, 신규 표적 경고 4종, 탐지 지연 p50·p95");
+  const det = await startDet(ports, videoPort);
+  await expectText(page, "link-state-DETECTOR", "CONNECTED", 3000);
+  await expectAlert(page, "DETECTOR_LOST", "CLEARED");
+  await ackAlert(page, "DETECTOR_LOST");
+  await page.locator('[data-testid="alert"][data-kind="DETECTOR_LOST"]').waitFor({ state: "detached", timeout: 2000 });
+  // 영상 재접속 간격은 1·2·4·5초이므로(REQ-HMI-008) DET가 뜬 뒤 5초 안에 다시 붙는다
+  await expectAttr(page, "video-panel", "data-status", "OK", 8000);
+  // 스텁 한 주기(50프레임 = 5초)보다 길게 본다: 박스 0·1·3개 구간과 네 클래스가 모두 지나간다
+  await page.evaluate(() => {
+    window.__videoLog = [];
+    window.__newTargets.clear();
+  });
+  await page.waitForTimeout(6000);
+  const videoLog = await page.evaluate(() => window.__videoLog);
+  const withResult = videoLog.filter((f) => f.withResult === "true");
+  const wrongBoxes = videoLog.filter((f) => f.boxes !== (f.withResult === "true" ? stubBoxCount(f.frameId) : 0));
+  const backwards = videoLog.filter((f, i) => i > 0 && f.frameId <= videoLog[i - 1].frameId);
+  step(`   6초 동안 표시 ${videoLog.length}프레임, 결과와 함께 ${withResult.length}프레임`);
+  // 표시는 10Hz 중 일부를 건너뛸 수 있다(디코드 대기는 가장 최근 1개, ICD 8.3). 한 PC에서 절반 넘게 결과와 함께 나와야 한다
+  if (videoLog.length < 30 || withResult.length * 2 < videoLog.length) throw new Error(`1b: 영상 표시가 적음: ${JSON.stringify(videoLog)}`);
+  if (wrongBoxes.length) throw new Error(`1b: 박스 수가 스텁과 다름: ${JSON.stringify(wrongBoxes)}`);
+  if (backwards.length) throw new Error(`1b: 표시 프레임이 뒤로 감: ${JSON.stringify(videoLog)}`);
+  for (const n of [0, 1, 3]) {
+    if (!withResult.some((f) => f.boxes === n)) throw new Error(`1b: 박스 ${n}개인 프레임을 결과와 함께 표시하지 않음: ${JSON.stringify(videoLog)}`);
+  }
+  if ((await page.locator('[data-testid="video-panel"] canvas').count()) !== 1) throw new Error("1b: 영상 캔버스가 없음");
+  const newTargets = (await page.evaluate(() => [...window.__newTargets])).sort();
+  const expectedTargets = ["ARMORED_VEHICLE", "PERSON", "UNKNOWN", "VEHICLE"].map((c) => `신규 표적 탐지: ${c}`);
+  if (JSON.stringify(newTargets) !== JSON.stringify(expectedTargets)) throw new Error(`1b: 신규 표적 경고 ${JSON.stringify(newTargets)}`);
+  // 탐지 지연(REQ-PERF-002): 표시 시각과 capture_ts는 둘 다 벽시계라 페이지 시계를 옮긴 만큼 더해진다 (DET·HMI·GW가 한 PC)
+  const latencyMs = async (testId) => {
+    const t = (await page.getByTestId(testId).innerText()).trim();
+    const m = t.match(/^(-?\d+) ms$/);
+    if (!m) throw new Error(`1b: ${testId} "${t}"`);
+    return Number(m[1]);
+  };
+  const [p50, p95, samples] = [await latencyMs("latency-p50"), await latencyMs("latency-p95"), Number(await page.getByTestId("latency-samples").innerText())];
+  const noResult = Number(await page.getByTestId("latency-no-result").innerText());
+  const skew = await page.evaluate(() => window.__clockSkew);
+  const [trueP50, trueP95] = [p50 - skew, p95 - skew]; // 페이지 시계를 옮긴 만큼 뺀 값
+  step(`   탐지 지연 p50 ${trueP50}ms · p95 ${trueP95}ms (최근 10초 표본 ${samples}개, 결과 없이 표시 ${noResult}개${skew ? `, 페이지 시계 ${skew}ms를 뺀 값` : ""})`);
+  if (!(samples >= 30 && 0 <= trueP50 && trueP50 <= trueP95 && trueP95 < 1000)) throw new Error(`1b: 탐지 지연 p50 ${trueP50}, p95 ${trueP95}, 표본 ${samples}, 시계 ${skew}`);
+  // 결과 없이 표시한 수: 0 이상 정수이고, 위 표시 판정(절반 넘게 결과와 함께)과 같이 결과와 함께 표시한 수보다 적다
+  if (!(Number.isInteger(noResult) && noResult >= 0 && noResult < samples)) throw new Error(`1b: 결과 없이 표시 ${noResult}개, 표본 ${samples}개`);
   await checkPage(page);
 
   step("2. SIM 10Hz 송신(STANDBY 기동) → WAYPOINT로 주행: 차량 링크 CONNECTED, 유실률·모드·배터리 표시, 마커와 궤적 이동, 차량 값 진하게");
@@ -522,6 +609,17 @@ async function scenario(browser) {
     throw new Error(`6c: 흐림이 이 연결의 route 전에 풀림 (소켓 ${socketNow}): ${JSON.stringify(paneLog)}`);
   }
   await expectSameRoute("6c");
+  await checkPage(page);
+
+  step("7. DET 정지: 탐지 노드 링크 LOST CAUTION, 영상 연결 끊김, 마지막 프레임은 흐리게 남음");
+  await stop(det);
+  await expectText(page, "link-state-DETECTOR", "LOST", 3000);
+  await expectAlert(page, "DETECTOR_LOST", "ACTIVE");
+  const detLostLevel = await page.locator('[data-testid="alert"][data-kind="DETECTOR_LOST"]').getAttribute("data-level");
+  if (detLostLevel !== "CAUTION") throw new Error(`7: 탐지 노드 LOST 경고 수준 ${detLostLevel}`);
+  await expectAttr(page, "video-panel", "data-status", "DISCONNECTED", 3000);
+  await expectAttr(page, "video-panel", "data-stale", "true");
+  if ((await page.locator('[data-testid="video-panel"] canvas').count()) !== 1) throw new Error("7: 마지막 프레임이 사라짐");
   await checkPage(page);
 }
 
