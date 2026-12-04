@@ -11,6 +11,7 @@
 // 판정은 화면 문구의 부분 일치가 아니라 data-level·data-stale 속성으로 한다.
 import { createRequire } from "node:module";
 import { freePort, startDet, startGateway, startSim, startVite, stop, stopAll } from "./procs.mjs";
+import { timeVideoOnmessage } from "./probes.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH ?? "playwright");
@@ -130,6 +131,8 @@ async function scenario(browser) {
 
   const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
   page.on("pageerror", (e) => pageErrors.push(e.message));
+  // IF-04 onmessage 처리 시간(TC-HMI-008-16, ICD 8.1): 메인 스레드를 막으면 DET 격리가 무너진다(#79)
+  await page.addInitScript(timeVideoOnmessage);
   // 페이지 시계를 옮길 수 있게 한다: 시작 시 --clock-skew, 중간에 window.__clockSkew 변경(계단 변화)
   // GW WebSocket 생성 횟수를 센다 (vite HMR 소켓은 빼고): 기준선 재설정이 실제 재접속으로 일어났는지 확인
   // 배너 변화는 MutationObserver로 빠짐없이 기록한다 (재설정 접속 중 배너는 수 ms만 보일 수 있다)
@@ -149,7 +152,6 @@ async function scenario(browser) {
     window.WebSocket = class extends WS {
       constructor(url, protocols) {
         super(url, protocols);
-        this.__video = String(url).endsWith("/video");
         if (!String(url).endsWith(gwPath)) return;
         window.__gwSocketsCreated += 1;
         window.__routesOnSocket = 0;
@@ -160,26 +162,7 @@ async function scenario(browser) {
           if (m.type === "link_status" && m.data.source === "VEHICLE" && m.data.state === "LOST") window.__lostLastRx = m.data.last_rx_ts;
         });
       }
-      // IF-04 메시지 하나를 앱의 onmessage가 처리하는 시간(TC-HMI-008-16, ICD 8.1): 메인 스레드를 막으면 DET 격리가 무너진다(#79)
-      set onmessage(fn) {
-        if (!this.__video || typeof fn !== "function") {
-          super.onmessage = fn;
-          return;
-        }
-        super.onmessage = (e) => {
-          const t0 = performance.now();
-          try {
-            return fn.call(this, e);
-          } finally {
-            window.__videoMsgMs.push(performance.now() - t0);
-          }
-        };
-      }
-      get onmessage() {
-        return super.onmessage;
-      }
     };
-    window.__videoMsgMs = [];
     // 경로 pane의 실제 class 변화(prop data-route-stale이 아니라 Leaflet pane DOM): 바뀔 때마다 그때의 소켓과 route 수를 남긴다
     window.__routePaneLog = [];
     new MutationObserver((records) => {

@@ -1,7 +1,8 @@
 // 탐지 지연 실측 (REQ-PERF-002, TBD-01 기준선, STP 4장 "탐지 지연 실측")
 // 실제 GW + DET(결정적 스텁) + HMI(vite dev)를 띄우고, HMI 상태 패널이 보이는 최근 10초 p50·p95를 10초마다 읽는다.
-// 창이 겹치지 않으므로 각 줄은 서로 다른 표본이다. 함께 표시한 프레임의 frame_id 빈 곳(건너뛴 프레임)과
-// IF-04 onmessage 처리 시간도 센다.
+// 창은 대략 겹치지 않는다: 패널 창은 읽은 시각이 아니라 마지막 화면 갱신 시각 기준 10초라 경계가 프레임 간격(100ms)
+// 안에서 밀리고, 그래서 창별 표본 합이 표시 프레임 수보다 몇 개 많을 수 있다. 측정 동안 표시한 프레임의 frame_id 빈 곳
+// (건너뛴 프레임: DET가 건너뛴 것과 HMI가 디코드 상한으로 버린 것을 함께 셈)과 IF-04 onmessage 처리 시간도 센다.
 //
 //   node e2e/latency.mjs [--duration <s>] [--remote] [--frames <dir>]
 //
@@ -17,17 +18,30 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { timeVideoOnmessage } from "./probes.mjs";
 import { freePort, startDet, startGateway, startVite, stopAll } from "./procs.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH ?? "playwright");
 
 const WINDOW_S = 10; // 상태 패널의 지연 창 (SRS REQ-PERF-002)
-const durArg = process.argv.indexOf("--duration");
-const windows = Math.max(1, Math.ceil((durArg > 0 ? Number(process.argv[durArg + 1]) : 60) / WINDOW_S));
+function usage(msg) {
+  console.error(`${msg}\n사용: node e2e/latency.mjs [--duration <초, 양의 정수>] [--remote] [--frames <디렉터리>]`);
+  process.exit(2);
+}
+/** `--name 값`의 값. 플래그가 없으면 null, 값이 없거나 다른 플래그면 종료 */
+function optValue(name) {
+  const i = process.argv.indexOf(name);
+  if (i < 0) return null;
+  const v = process.argv[i + 1];
+  if (v === undefined || v.startsWith("--")) usage(`${name} 뒤에 값이 없음`);
+  return v;
+}
+const durationS = Number(optValue("--duration") ?? 60);
+if (!Number.isInteger(durationS) || durationS <= 0) usage(`--duration은 양의 정수(초)여야 함`);
+const windows = Math.ceil(durationS / WINDOW_S);
 const remote = process.argv.includes("--remote");
-const framesArg = process.argv.indexOf("--frames");
-const frames = framesArg > 0 ? process.argv[framesArg + 1] : null;
+const frames = optValue("--frames");
 
 /** DET 쪽 네임스페이스와 veth 한 쌍. HMI(브라우저)·GW는 기본 네임스페이스의 10.231.0.1, DET는 10.231.0.2 */
 const NETNS = `ugvc-det-${process.pid}`;
@@ -74,30 +88,10 @@ async function measure(browser) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  await page.addInitScript(timeVideoOnmessage);
   await page.addInitScript(() => {
-    // 표시한 프레임(frame_id 변화)과 IF-04 onmessage 처리 시간. smoke.mjs 1b와 같은 방식
+    // 표시한 프레임(frame_id 변화)
     window.__shown = [];
-    window.__videoMsgMs = [];
-    const WS = window.WebSocket;
-    window.WebSocket = class extends WS {
-      set onmessage(fn) {
-        if (!String(this.url).endsWith("/video") || typeof fn !== "function") {
-          super.onmessage = fn;
-          return;
-        }
-        super.onmessage = (e) => {
-          const t0 = performance.now();
-          try {
-            return fn.call(this, e);
-          } finally {
-            window.__videoMsgMs.push(performance.now() - t0);
-          }
-        };
-      }
-      get onmessage() {
-        return super.onmessage;
-      }
-    };
     new MutationObserver(() => {
       const v = document.querySelector('[data-testid="video-panel"]');
       const id = v?.dataset.frameId;
@@ -126,6 +120,10 @@ async function measure(browser) {
   }
   const netAfter = remote ? netCounters() : null;
   const { shown, msgMs } = await page.evaluate(() => ({ shown: window.__shown, msgMs: window.__videoMsgMs }));
+  // 판정은 요약보다 먼저: 표본 없는 창(null)이나 계측하지 못한 onmessage가 요약값(최대)에 섞여 그럴듯한 수로 나오지 않게
+  if (errors.length) throw new Error(`페이지 오류: ${errors.join(" | ")}`);
+  if (rows.some((r) => r.p50 === null || r.p95 === null)) throw new Error(`표본이 없는 창이 있음 (영상 또는 탐지 결과가 끊김): ${JSON.stringify(rows)}`);
+  if (msgMs.length === 0) throw new Error("IF-04 onmessage를 한 번도 재지 못함 (앱이 onmessage setter를 쓰지 않거나 영상이 없음)");
   const skipped = shown.slice(1).reduce((n, f, i) => n + Math.max(0, f.id - shown[i].id - 1), 0);
   const span = shown.length ? shown.at(-1).id - shown[0].id + 1 : 0;
   const summary = {
@@ -149,20 +147,35 @@ async function measure(browser) {
   console.log(`        표시 ${summary.shownFrames}프레임, 건너뜀 ${summary.skippedFrames}프레임(${summary.skippedPct}%), IF-04 onmessage 최대 ${summary.onmessageMaxMs}ms`);
   if (remote) console.log(`        veth 수신 ${summary.vethRxMB}MB, HMI 쪽 네임스페이스 지연 ACK ${summary.delayedAcks}회(loopback 연결 포함)`);
   console.log(JSON.stringify(summary));
-  if (errors.length) throw new Error(`페이지 오류: ${errors.join(" | ")}`);
-  if (rows.some((r) => r.p50 === null)) throw new Error("표본이 없는 창이 있음 (영상 또는 탐지 결과가 끊김)");
 }
 
 let browser = null;
+let cleaning = null;
+/** 띄운 브라우저·프로세스·네임스페이스를 한 번만 정리한다 (정상 종료와 신호 종료가 함께 부름) */
+function cleanup() {
+  cleaning ??= (async () => {
+    await browser?.close().catch(() => {});
+    await stopAll();
+    if (remote) netnsDown();
+  })();
+  return cleaning;
+}
+// 측정 중 Ctrl-C·SIGTERM: finally가 돌지 않으므로 여기서 정리하고 끝낸다 (--remote의 netns·veth, detached 자식)
+for (const sig of ["SIGINT", "SIGTERM"]) {
+  process.once(sig, () => {
+    console.error(`${sig}: 정리하고 끝냄`);
+    cleanup().finally(() => process.exit(130));
+  });
+}
+
 try {
   if (remote) netnsUp();
-  browser = await chromium.launch();
+  // Playwright의 신호 처리기는 브라우저만 닫고 바로 끝내므로 끄고, 위 처리기가 모두 정리한다
+  browser = await chromium.launch({ handleSIGINT: false, handleSIGTERM: false });
   await measure(browser);
 } catch (e) {
   console.error("FAIL:", e.message);
   process.exitCode = 1;
 } finally {
-  await browser?.close().catch(() => {});
-  await stopAll();
-  if (remote) netnsDown();
+  await cleanup();
 }
