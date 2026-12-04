@@ -5,9 +5,13 @@ testdata/video/stub/000.jpg ~ 049.jpg: 640x480 baseline JPEG. k번째 파일은 
 (`ugvc_det.stub.pattern(k)`)에 있는 객체를 단순한 도형으로 그린다. 그래서 HMI가 그리는 박스가 도형 위에 놓인다.
 DET는 파일을 이름순으로 재생하고 끝나면 처음으로 돌아가므로, 파일 번호 = frame_id % 50이다.
 
-사용: python3 tools/gen_det_frames.py [출력 디렉터리]
+사용: python3 tools/gen_det_frames.py [--noise] [출력 디렉터리]
 스텁 패턴(detector/ugvc_det/stub.py)을 바꾸면 다시 만들어 커밋한다.
+
+--noise: 카메라 영상처럼 큰 프레임(장당 수십 KiB)을 만든다. 같은 그림에 고정 시드의 잡음을 섞고 품질 85로 저장한다.
+지연 실측(hmi/e2e/latency.mjs --frames)에서 프레임 크기의 영향을 볼 때 쓰고, 커밋하지 않는다(기본 영상은 잡음 없음).
 """
+import random
 import sys
 from pathlib import Path
 
@@ -68,14 +72,31 @@ def render(k: int, font) -> Image.Image:
     return img
 
 
+NOISE_AMPLITUDE = 40  # 화소마다 ±40 (0~255)
+
+
+def add_noise(img: Image.Image, seed: int) -> Image.Image:
+    """고정 시드의 균일 잡음을 섞는다. 같은 k면 같은 파일이 나온다."""
+    rng = random.Random(seed)
+    noise = Image.frombytes("RGB", img.size, rng.randbytes(img.size[0] * img.size[1] * 3))
+    return Image.blend(img, noise, NOISE_AMPLITUDE / 255)
+
+
 def main() -> None:
-    out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "testdata" / "video" / "stub"
+    args = sys.argv[1:]
+    noise = "--noise" in args
+    args = [a for a in args if a != "--noise"]
+    out = Path(args[0]) if args else ROOT / "testdata" / "video" / "stub"
     out.mkdir(parents=True, exist_ok=True)
     font = ImageFont.load_default(size=16)
     total = 0
     for k in range(PERIOD):
         path = out / f"{k:03d}.jpg"
-        render(k, font).save(path, "JPEG", quality=60, subsampling=2, optimize=True, progressive=False)
+        img = render(k, font)
+        if noise:
+            add_noise(img, k).save(path, "JPEG", quality=85, subsampling=2, optimize=True, progressive=False)
+        else:
+            img.save(path, "JPEG", quality=60, subsampling=2, optimize=True, progressive=False)
         total += path.stat().st_size
     print(f"{PERIOD} frames, {total / 1024:.1f} KiB total -> {out}")
 
