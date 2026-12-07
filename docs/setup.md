@@ -8,7 +8,7 @@ Ubuntu 24.04(WSL 포함) 기준이다. 모든 명령은 따로 적지 않으면 
 
 | 도구 | 버전 | 용도 |
 |---|---|---|
-| CMake, Ninja, C++17 컴파일러 | CMake 3.20+, GCC 9+ / Clang 10+ | GW 빌드 |
+| CMake, Ninja, C++17 컴파일러 | CMake 3.20+, GCC 9+ / Clang 10+ / MSVC 2019+ | GW 빌드 |
 | Boost 헤더 | 1.83+ | GW (Asio·Beast) |
 | libpq 헤더 (`libpq-dev`) | PostgreSQL 12+ | GW 빌드 (DB 로그 저장) |
 | Git | | GW 빌드 때 nlohmann/json·GoogleTest를 FetchContent로 받음 |
@@ -80,7 +80,7 @@ cd hmi && npm run dev                                   # 터미널 4: HMI
 
 브라우저에서 http://127.0.0.1:5173 을 연다. HMI는 GW·DET가 늦게 떠도 스스로 다시 접속하므로 HMI 순서는 엄격하지 않지만, GW → SIM 순서는 지켜야 한다. SIM은 시작 위치에 STANDBY로 서 있다가, 명령 패널에서 경로점 이동(WAYPOINT)을 보내면 주행한다.
 
-DET는 결정적 스텁 탐지기로 `testdata/video/stub/`의 JPEG 50장을 10Hz로 순환 재생한다(ADR-004). 5초 주기로 사람 1명, 차량 3대(VEHICLE·ARMORED_VEHICLE·UNKNOWN), 탐지 없음이 번갈아 나온다.
+DET는 결정적 스텁 탐지기로 `testdata/video/stub/`의 JPEG 50장을 10Hz로 순환 재생한다(ADR-004). 5초 주기로 사람 1명, 객체 3개(VEHICLE·ARMORED_VEHICLE, 그리고 표에 없는 클래스를 UNKNOWN으로 보내는 것), 탐지 없음이 번갈아 나온다.
 
 ### 3.1 화면에서 확인할 것
 
@@ -117,7 +117,7 @@ gateway/build/ugvc_gateway --db "dbname=ugvc"           # 터미널 1: GW (DB �
 
 GW는 IF-03 메시지를 WebSocket `ws://127.0.0.1:8080/ws`(HMI용)와 stdout(한 줄에 JSON 하나)에 똑같이 보낸다: 유효 TELEMETRY·DETECTION·ROUTE는 받는 즉시, 송신원별 `stats`·`link_status`는 1Hz와 상태 전이 시. HMI가 접속하면 현재 `stats`·`link_status`를 먼저 보낸다. HEARTBEAT는 1Hz로 UDP 15010에 보낸다. DET는 영상(IF-04)을 `ws://127.0.0.1:8081/video`에서 HMI에 직접 보낸다(ADR-001).
 
-다른 PC의 HMI가 접속하게 하려면 GW에 `--ws-host 0.0.0.0`, DET에 `--video-host 0.0.0.0`을 준다. 화면 없이 IF-03만 보려면:
+다른 PC의 HMI가 접속하게 하려면 GW에 `--ws-host 0.0.0.0`, DET에 `--video-host 0.0.0.0`을 준다. 포트를 바꾸려면 GW `--ws-port <port>`, DET `--video-port <port>`를 주고 HMI의 `VITE_GW_URL`·`VITE_VIDEO_URL`을 맞춘다. 화면 없이 IF-03만 보려면:
 
 ```bash
 python3 -m websockets ws://127.0.0.1:8080/ws
@@ -132,7 +132,7 @@ python3 -m websockets ws://127.0.0.1:8080/ws
 | `Cannot find module 'playwright'` | playwright 미설치. 5장의 설치를 하고 `NODE_PATH=$(npm root -g)`를 붙여 실행 |
 | `npm install -g`가 `EACCES ... /usr/local/lib/node_modules` | apt의 npm을 쓰고 있다. nvm의 Node로 바꾼다. `sudo npm install -g`는 쓰지 않는다 |
 | `EBADENGINE ... current: { node: 'v18...' }` | apt의 Node v18이 잡혔다. `which -a node npm`으로 확인 |
-| 어떤 터미널은 v22, 어떤 터미널은 v18 | nvm 설치 전에 연 터미널이라 nvm이 로드되지 않았다. `source ~/.bashrc && hash -r` 또는 새 터미널 |
+| 어떤 터미널은 v22, 어떤 터미널은 v18 | nvm 설치 전에 연 터미널이라 nvm이 로드되지 않았다. `source ~/.bashrc && hash -r` 또는 새 터미널. nvm은 설치한 폴더와 관계없이 `~/.nvm`에 하나만 있다 |
 | Node를 바꾼 뒤 `npm run dev`·`npm test`가 이상하다 | `hmi/`에서 `rm -rf node_modules && npm install` |
 | 차량 링크 LOST | SIM이 꺼졌거나 다른 포트로 보내고 있다. 터미널 2가 살아 있는지 본다 |
 | 차량 링크는 CONNECTED인데 STOPPED로 멈춰 있다 | Failsafe로 정지했다(GW보다 SIM을 먼저 띄웠거나 GW가 잠시 꺼졌음). 터미널 2에 `failsafe` 줄이 있다. 명령 패널에서 경로점 이동이나 복귀를 보내면 다시 주행한다 |
@@ -165,7 +165,7 @@ python3 -m websockets ws://127.0.0.1:8080/ws
 python3 tools/check_stp_tests.py gateway/build/ugvc_tests
 ```
 
-STP "테스트" 열의 이름이 실제 시험(C++ gtest 목록, `pytest --collect-only`, `vitest list`)에 없거나, 시험 이름의 REQ ID가 형식에 맞지 않거나 SRS에 없으면 실패한다. 시험 이름에 REQ ID는 하나만 단다. 이 규칙이 요구사항 추적표(RTM)를 grep으로 만들 수 있게 하는 전제다.
+STP "테스트" 열의 이름이 실제 시험(C++ gtest 목록, `pytest --collect-only`, `vitest list`)에 없거나, 시험 이름의 REQ ID가 형식에 맞지 않거나 SRS에 없으면 실패한다. 시험 이름에 REQ ID는 하나만 단다. 이 규칙이 요구사항 추적표(RTM)를 grep으로 만들 수 있게 하는 전제다. 통합 시험(`tests/`)에도 같은 검사가 들어 있다.
 
 ### 4.2 정적 분석 (GW)
 

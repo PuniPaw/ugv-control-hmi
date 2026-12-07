@@ -54,7 +54,7 @@ SRS  REQ-COM-003  마지막 유효 패킷 후 0.5s 이상 DEGRADED, 1.0s 이상 
  └ SDD 4장        링크 상태도 (전이는 반환값으로)
    └ 코드          gateway/include/ugvc/link/link_monitor.hpp
      └ 시험        LinkFixture.REQ_COM_003_lost_at_1s 등 (가짜 시계로 0.499s·0.500s·0.999s·1.000s 경계)
-       └ STP 3.3   TC-COM-003-01 ~ 06
+       └ STP 3.3   TC-COM-003-01 ~ 09
 ```
 
 추적이 문서에만 머물지 않도록 도구로 강제합니다.

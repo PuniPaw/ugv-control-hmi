@@ -14,12 +14,21 @@ import { freePort, REPO, startDet, startGateway, startSim, startVite, stopAll } 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH ?? "playwright");
 
-const arg = (name, dflt) => {
+function usage(msg) {
+  console.error(`${msg}\n사용: node e2e/screenshot.mjs [--out <png>] [--drive <초, 양의 정수>]`);
+  process.exit(2);
+}
+/** `--name 값`의 값. 플래그가 없으면 dflt, 값이 없거나 다른 플래그면 종료 */
+function arg(name, dflt) {
   const i = process.argv.indexOf(name);
-  return i > 0 ? process.argv[i + 1] : dflt;
-};
+  if (i < 0) return dflt;
+  const v = process.argv[i + 1];
+  if (v === undefined || v.startsWith("--")) usage(`${name} 뒤에 값이 없음`);
+  return v;
+}
 const out = resolve(arg("--out", resolve(REPO, "docs/images/hmi.png")));
 const driveS = Number(arg("--drive", "40"));
+if (!Number.isInteger(driveS) || driveS <= 0) usage("--drive는 양의 정수(초)여야 함");
 
 // SIM 시작 위치(36.1234567, 127.7654321)에서 북동쪽으로 돌아가는 경로. 4.5m/s라 40초면 첫 점을 지나 둘째 점으로 향한다
 const WAYPOINTS = [
@@ -42,12 +51,17 @@ try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
   await page.goto(`http://127.0.0.1:${vitePort}/`);
   await page.locator('[data-testid="cmd-panel"][data-blocked="false"]').waitFor({ timeout: 10000 });
-  for (const [lat, lon] of WAYPOINTS) {
+  // 경로점마다 SIM이 수락할 때까지 기다린다: 하나라도 빠진 화면으로 커밋된 캡처를 덮어쓰지 않게
+  for (const [i, [lat, lon]] of WAYPOINTS.entries()) {
     await page.getByTestId("wp-lat").fill(lat);
     await page.getByTestId("wp-lon").fill(lon);
     await page.getByTestId("cmd-WAYPOINT").click();
     await page.getByTestId("cmd-send").click();
-    await page.waitForTimeout(500);
+    await page.waitForFunction(
+      (n) => [...document.querySelectorAll('[data-testid="cmd-row-text"]')].filter((e) => e.textContent.startsWith("수락")).length === n,
+      i + 1,
+      { timeout: 5000 },
+    );
   }
   console.log(`· 경로점 ${WAYPOINTS.length}개 송신, ${driveS}초 주행`);
   await page.waitForTimeout(driveS * 1000);
