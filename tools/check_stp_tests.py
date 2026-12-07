@@ -33,8 +33,8 @@ SRS = ROOT / "docs" / "01_SRS.md"
 GTEST_REF = re.compile(r"[A-Za-z0-9]+\.REQ_[A-Za-z0-9_]+")
 PYTEST_REF = re.compile(r"(?:\S+::)?(test_REQ_[A-Za-z0-9_]+)")
 VITEST_REF = re.compile(r"[^\s`]+\.test\.ts > .+")
-# TC 표 "테스트" 칸에 시험 이름 대신 올 수 있는 것: 시연 점검 스크립트와 그 옵션, RTM 생성 스크립트(예정 경로)
-NON_TEST_REFS = {"hmi/e2e/smoke.mjs", "tools/rtm"}
+# TC 표 "테스트" 칸에 시험 이름 대신 올 수 있는 것: 시연 점검 스크립트와 그 옵션, RTM 생성 스크립트
+NON_TEST_REFS = {"hmi/e2e/smoke.mjs", "tools/rtm.py"}
 OPTION_REF = re.compile(r"--[a-z][a-z-]*(?: \S+)?")
 
 
@@ -146,15 +146,23 @@ def gtest_names(binary: str) -> set[str]:
     return names
 
 
+PYTEST_DIRS = ("python", "sim", "detector", "tests")  # 제품 시험. 도구 자체 시험 tools/tests는 STP 대상이 아니다
+
+
+def pytest_nodeids(dirs: tuple[str, ...] = PYTEST_DIRS) -> list[str]:
+    """pytest가 수집한 시험 nodeid (매개변수마다 하나). rootdir를 고정해 nodeid가 저장소 기준 경로로 시작하게 한다"""
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(ROOT / "python"), str(ROOT / "sim"), str(ROOT / "detector")])}
+    out = run_list([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "--rootdir", str(ROOT), *dirs],
+                   ROOT, "pytest 설치 확인 (pip install pytest websockets)", env)
+    ids = [line for line in out.splitlines() if "::" in line]
+    if not ids:
+        raise ToolError("pytest가 시험을 하나도 수집하지 못함")
+    return ids
+
+
 def pytest_names() -> set[str]:
     """pytest가 수집한 시험 함수 이름 (nodeid의 마지막 부분, 매개변수 [...] 제외)"""
-    env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(ROOT / "python"), str(ROOT / "sim"), str(ROOT / "detector")])}
-    out = run_list([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "python", "sim", "detector", "tests"],
-                   ROOT, "pytest 설치 확인 (pip install pytest websockets)", env)
-    names = {line.split("::")[-1].split("[")[0] for line in out.splitlines() if "::" in line}
-    if not names:
-        raise ToolError("pytest가 시험을 하나도 수집하지 못함")
-    return names
+    return {i.split("::")[-1].split("[")[0] for i in pytest_nodeids()}
 
 
 def vitest_names() -> set[str]:
