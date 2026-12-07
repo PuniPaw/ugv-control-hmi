@@ -6,8 +6,14 @@ testdata/video/stub/000.jpg ~ 049.jpg: 640x480 baseline JPEG. k번째 파일은 
 DET는 파일을 이름순으로 재생하고 끝나면 처음으로 돌아가므로, 파일 번호 = frame_id % 50이다.
 
 사용: python3 tools/gen_det_frames.py [출력 디렉터리]
+      python3 tools/gen_det_frames.py --noise <출력 디렉터리>
 스텁 패턴(detector/ugvc_det/stub.py)을 바꾸면 다시 만들어 커밋한다.
+
+--noise: 카메라 영상처럼 큰 프레임(장당 수십 KiB)을 만든다. 같은 그림에 고정 시드의 잡음을 섞고 품질 85로 저장한다.
+지연 실측(hmi/e2e/latency.mjs --frames)에서 프레임 크기의 영향을 볼 때 쓰고, 커밋하지 않는다(기본 영상은 잡음 없음).
+커밋된 스텁 영상을 덮어쓰지 않도록 출력 디렉터리를 반드시 받고, 기본 영상 디렉터리는 거절한다.
 """
+import random
 import sys
 from pathlib import Path
 
@@ -68,14 +74,35 @@ def render(k: int, font) -> Image.Image:
     return img
 
 
+# 잡음 비율: 화소 = (1 - a) × 그림 + a × 잡음(0~255 균일). 그림 쪽 화소가 잡음 평균(127.5) 쪽으로 a만큼 끌린다
+NOISE_BLEND = 40 / 255
+
+
+def add_noise(img: Image.Image, seed: int) -> Image.Image:
+    """고정 시드의 균일 잡음을 NOISE_BLEND 비율로 섞는다. 같은 seed면 같은 그림이 나온다."""
+    rng = random.Random(seed)
+    noise = Image.frombytes("RGB", img.size, rng.randbytes(img.size[0] * img.size[1] * 3))
+    return Image.blend(img, noise, NOISE_BLEND)
+
+
 def main() -> None:
-    out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "testdata" / "video" / "stub"
+    args = sys.argv[1:]
+    noise = "--noise" in args
+    args = [a for a in args if a != "--noise"]
+    stub_dir = ROOT / "testdata" / "video" / "stub"
+    if noise and (not args or Path(args[0]).resolve() == stub_dir.resolve()):
+        sys.exit("--noise에는 커밋된 스텁 영상(testdata/video/stub)이 아닌 출력 디렉터리를 주어야 한다")
+    out = Path(args[0]) if args else stub_dir
     out.mkdir(parents=True, exist_ok=True)
     font = ImageFont.load_default(size=16)
     total = 0
     for k in range(PERIOD):
         path = out / f"{k:03d}.jpg"
-        render(k, font).save(path, "JPEG", quality=60, subsampling=2, optimize=True, progressive=False)
+        img = render(k, font)
+        if noise:
+            add_noise(img, k).save(path, "JPEG", quality=85, subsampling=2, optimize=True, progressive=False)
+        else:
+            img.save(path, "JPEG", quality=60, subsampling=2, optimize=True, progressive=False)
         total += path.stat().st_size
     print(f"{PERIOD} frames, {total / 1024:.1f} KiB total -> {out}")
 

@@ -1,5 +1,5 @@
 // HMI 시연 점검 (STP 수준 D: TC-HMI-001-03·13, TC-HMI-002-03, TC-HMI-003-08, TC-HMI-004-07·11·12, TC-HMI-006-01, TC-HMI-006-11,
-// TC-HMI-008-13·15, TC-CMD-001-08·09, TC-CMD-004-02, TC-AI-001-04, TC-PERF-002-02)
+// TC-HMI-008-13·15·16, TC-CMD-001-08·09, TC-CMD-004-02, TC-AI-001-04, TC-PERF-002-02)
 // 실제 GW + SIM + DET + HMI(vite dev)를 띄우고 브라우저(Playwright chromium)로 화면을 확인한다.
 //
 //   node e2e/smoke.mjs [--screenshot <png>] [--clock-skew <ms>]
@@ -9,89 +9,21 @@
 // 전제: gateway/build/ugvc_gateway 빌드, python3(DET는 websockets 패키지), playwright 패키지(전역이면 NODE_PATH=$(npm root -g)).
 // 포트는 모두 OS가 고른 빈 포트를 쓴다 (개발 중인 GW·HMI와 충돌하지 않는다).
 // 판정은 화면 문구의 부분 일치가 아니라 data-level·data-stale 속성으로 한다.
-import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
-import { createServer } from "node:net";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { freePort, startDet, startGateway, startSim, startVite, stop, stopAll } from "./procs.mjs";
+import { timeVideoOnmessage } from "./probes.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH ?? "playwright");
 
-const HMI = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const REPO = resolve(HMI, "..");
-const GW_BIN = process.env.UGVC_GATEWAY_BIN ?? resolve(REPO, "gateway/build/ugvc_gateway");
-const START_TIMEOUT_MS = 15000;
 const shotArg = process.argv.indexOf("--screenshot");
 const screenshot = shotArg > 0 ? process.argv[shotArg + 1] : null;
 const skewArg = process.argv.indexOf("--clock-skew");
 const clockSkewMs = skewArg > 0 ? Number(process.argv[skewArg + 1]) : 0;
 
-const children = [];
 const pageErrors = [];
+const VIDEO_ONMESSAGE_LIMIT_MS = 10; // IF-04 메시지 하나의 onmessage 처리 상한 (STP TC-HMI-008-16)
 const step = (msg) => console.log(`· ${msg}`);
-
-function freePort() {
-  return new Promise((ok) => {
-    const s = createServer().listen(0, "127.0.0.1", () => {
-      const { port } = s.address();
-      s.close(() => ok(port));
-    });
-  });
-}
-
-function run(cmd, args, opts = {}) {
-  // detached: 프로세스 그룹째 끝낼 수 있게 (npx → vite처럼 자식을 띄우는 명령)
-  const p = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"], detached: true, ...opts });
-  children.push(p);
-  return p;
-}
-
-/** 출력에서 pattern이 나올 때까지 기다린다. 먼저 끝나거나 시간이 지나면 실패 */
-function waitOutput(p, stream, pattern, what) {
-  return new Promise((ok, fail) => {
-    let buf = "";
-    const timer = setTimeout(() => fail(new Error(`${what}: ${START_TIMEOUT_MS}ms 안에 시작하지 않음\n${buf}`)), START_TIMEOUT_MS);
-    p[stream].on("data", (d) => {
-      buf += d;
-      const m = buf.match(pattern);
-      if (m) {
-        clearTimeout(timer);
-        ok(m);
-      }
-    });
-    p.on("exit", (c) => {
-      clearTimeout(timer);
-      fail(new Error(`${what} 종료 (${c})\n${buf}`));
-    });
-  });
-}
-
-async function startGateway(ports, wsPort) {
-  const gw = run(GW_BIN, [
-    "--vehicle-port", String(ports.vehicle), "--detector-port", String(ports.detector),
-    "--sim-port", String(ports.sim), "--ws-port", String(wsPort),
-  ]);
-  gw.stdout.resume(); // IF-03 stdout은 버린다 (파이프가 차서 GW가 막히지 않도록)
-  // 진단(stderr)은 모아 둔다: 명령이 실제로 SIM에 나갔는지(`cmd sent`)를 화면이 아니라 GW 기록으로 확인
-  let log = "";
-  gw.stderr.on("data", (d) => (log += d));
-  const m = await waitOutput(gw, "stderr", /ws:\/\/[^:]+:(\d+)\/ws/, "GW");
-  /** 이 GW가 SIM에 보낸 명령의 req_id, 처음 보낸 순서대로 (`cmd sent`는 재전송마다 찍히므로 같은 req_id는 하나로) */
-  const sentReqIds = () => [...new Set([...log.matchAll(/cmd sent req="([^"]*)"/g)].map((x) => x[1]))];
-  return { proc: gw, wsPort: Number(m[1]), sentReqIds };
-}
-
-function startSim(ports, extraArgs = []) {
-  // SIM은 GW의 HEARTBEAT·COMMAND를 sim 포트로 받고 TELEMETRY·ACK를 vehicle 포트로 보낸다 (HEARTBEAT가 없으면 3초 뒤 Failsafe 정지)
-  const sim = run("python3", ["-m", "ugvc_sim", "--port", String(ports.sim), "--gw-port", String(ports.vehicle), ...extraArgs], {
-    cwd: resolve(REPO, "sim"),
-    env: { ...process.env, PYTHONPATH: `${resolve(REPO, "python")}:.` },
-  });
-  sim.stdout.resume(); // 사건 기록은 버린다 (파이프가 차서 SIM이 막히면 HEARTBEAT를 못 읽어 Failsafe로 오판)
-  sim.stderr.resume();
-  return sim;
-}
 
 /** 결정적 스텁 탐지기(ADR-004)의 프레임별 박스 수: 스텁 패턴(detector/ugvc_det/stub.py)에서 신뢰도 0.30 객체는 임계값 미만이라 빠진다 */
 function stubBoxCount(frameId) {
@@ -99,33 +31,6 @@ function stubBoxCount(frameId) {
   if (k >= 10 && k <= 24) return 1; // PERSON (VEHICLE 0.30은 빠짐)
   if (k >= 30 && k <= 44) return 3; // VEHICLE, ARMORED_VEHICLE, UNKNOWN(표에 없는 클래스)
   return 0;
-}
-
-async function startDet(ports, videoPort) {
-  // DET는 DETECTION(IF-02)을 GW 탐지 포트로, 영상(IF-04)을 HMI가 접속할 포트에서 연다. 스텁 영상 50장을 10Hz로 순환
-  const det = run("python3", ["-m", "ugvc_det", "--gw-port", String(ports.detector), "--video-port", String(videoPort)], {
-    cwd: resolve(REPO, "detector"),
-    env: { ...process.env, PYTHONPATH: `${resolve(REPO, "python")}:.` },
-  });
-  det.stdout.resume(); // 송신 오류 기록(GW가 멈춘 동안 send_error)은 버린다
-  await waitOutput(det, "stderr", /IF-04 ws:\/\/[^:]+:\d+\/video/, "DET");
-  return det;
-}
-
-async function startVite(port, gwUrl, videoUrl) {
-  const vite = run("npx", ["vite", "--port", String(port), "--strictPort"], {
-    cwd: HMI,
-    env: { ...process.env, VITE_GW_URL: gwUrl, VITE_VIDEO_URL: videoUrl },
-  });
-  await waitOutput(vite, "stdout", /Local:/, "vite");
-  return vite;
-}
-
-async function stop(p) {
-  if (p.exitCode !== null || p.signalCode !== null) return;
-  const exited = new Promise((ok) => p.once("exit", ok));
-  process.kill(-p.pid, "SIGTERM");
-  await exited;
 }
 
 /** testid 요소의 속성이 기대값이 될 때까지 기다린다 */
@@ -226,6 +131,8 @@ async function scenario(browser) {
 
   const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
   page.on("pageerror", (e) => pageErrors.push(e.message));
+  // IF-04 onmessage 처리 시간(TC-HMI-008-16, ICD 8.1): 메인 스레드를 막으면 DET 격리가 무너진다(#79)
+  await page.addInitScript(timeVideoOnmessage);
   // 페이지 시계를 옮길 수 있게 한다: 시작 시 --clock-skew, 중간에 window.__clockSkew 변경(계단 변화)
   // GW WebSocket 생성 횟수를 센다 (vite HMR 소켓은 빼고): 기준선 재설정이 실제 재접속으로 일어났는지 확인
   // 배너 변화는 MutationObserver로 빠짐없이 기록한다 (재설정 접속 중 배너는 수 ms만 보일 수 있다)
@@ -324,6 +231,7 @@ async function scenario(browser) {
   await page.evaluate(() => {
     window.__videoLog = [];
     window.__newTargets.clear();
+    window.__videoMsgMs = [];
   });
   await page.waitForTimeout(6000);
   const videoLog = await page.evaluate(() => window.__videoLog);
@@ -339,6 +247,11 @@ async function scenario(browser) {
     if (!withResult.some((f) => f.boxes === n)) throw new Error(`1b: 박스 ${n}개인 프레임을 결과와 함께 표시하지 않음: ${JSON.stringify(videoLog)}`);
   }
   if ((await page.locator('[data-testid="video-panel"] canvas').count()) !== 1) throw new Error("1b: 영상 캔버스가 없음");
+  // IF-04 onmessage는 검사와 디코드 시작·대기 등록만 하고 디코드를 기다리지 않는다 (ICD 8.1). 프레임 간격 100ms보다 훨씬 짧아야 한다
+  const msgMs = await page.evaluate(() => window.__videoMsgMs);
+  const maxMsgMs = Math.max(...msgMs);
+  step(`   IF-04 메시지 ${msgMs.length}개, onmessage 처리 최대 ${maxMsgMs.toFixed(1)}ms`);
+  if (msgMs.length < 50 || !(maxMsgMs < VIDEO_ONMESSAGE_LIMIT_MS)) throw new Error(`1b: IF-04 onmessage ${msgMs.length}개, 최대 ${maxMsgMs}ms (기준 ${VIDEO_ONMESSAGE_LIMIT_MS}ms 미만)`);
   const newTargets = (await page.evaluate(() => [...window.__newTargets])).sort();
   const expectedTargets = ["ARMORED_VEHICLE", "PERSON", "UNKNOWN", "VEHICLE"].map((c) => `신규 표적 탐지: ${c}`);
   if (JSON.stringify(newTargets) !== JSON.stringify(expectedTargets)) throw new Error(`1b: 신규 표적 경고 ${JSON.stringify(newTargets)}`);
@@ -633,5 +546,5 @@ try {
   process.exitCode = 1;
 } finally {
   await browser?.close().catch(() => {});
-  for (const c of children) await stop(c).catch(() => {});
+  await stopAll();
 }
