@@ -29,3 +29,23 @@ export function timeVideoOnmessage() {
     }
   };
 }
+
+/**
+ * 텔레메트리 화면 반영 (REQ-PERF-001, STP TC-PERF-001-02): 상태 패널 차량 섹션의 data-seq가 바뀌면, 그 변경이 들어간
+ * 화면 프레임의 requestAnimationFrame 시각(그리기 직전, 벽시계 ms)을 window.__telemetryShown에 쌓는다.
+ * 시계는 옮기지 않은 벽시계다(smoke --clock-skew): Playwright는 init 스크립트끼리의 실행 순서를 정하지 않으므로,
+ * 시계를 옮기는 스크립트가 먼저 돌았으면 그것이 남긴 window.__realDateNow를, 아니면 지금의 Date.now를 쓴다.
+ * 짝짓기와 판정은 telemetryLatency.mjs.
+ */
+export function recordShownTelemetry() {
+  const now = window.__realDateNow ?? Date.now.bind(Date);
+  window.__telemetryShown = [];
+  new MutationObserver(() => {
+    const seq = Number(document.querySelector('[data-testid="vehicle"]')?.dataset.seq);
+    if (!Number.isInteger(seq)) return;
+    requestAnimationFrame(() => {
+      if (window.__telemetryShown.at(-1)?.seq !== seq) window.__telemetryShown.push({ seq, at: now() });
+    });
+  }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-seq"] });
+}
+

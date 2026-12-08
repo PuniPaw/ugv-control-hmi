@@ -2,6 +2,7 @@
 // 띄운 프로세스는 모두 기억해 두었다가 stopAll()로 끝낸다.
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
+import { createInterface } from "node:readline";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -64,13 +65,21 @@ export async function startGateway(ports, wsPort) {
   return { proc: gw, wsPort: Number(m[1]), sentReqIds };
 }
 
+/**
+ * SIM은 GW의 HEARTBEAT·COMMAND를 sim 포트로 받고 TELEMETRY·ACK를 vehicle 포트로 보낸다 (HEARTBEAT가 없으면 3초 뒤 Failsafe 정지).
+ * sim.sent: 보낸 TELEMETRY의 {seq, ts}, 보낸 순서 (`-v` 출력의 프레임에서 헤더 timestamp를 읽음. 텔레메트리 지연 REQ-PERF-001)
+ */
 export function startSim(ports, extraArgs = []) {
-  // SIM은 GW의 HEARTBEAT·COMMAND를 sim 포트로 받고 TELEMETRY·ACK를 vehicle 포트로 보낸다 (HEARTBEAT가 없으면 3초 뒤 Failsafe 정지)
-  const sim = run("python3", ["-m", "ugvc_sim", "--port", String(ports.sim), "--gw-port", String(ports.vehicle), ...extraArgs], {
+  const sim = run("python3", ["-m", "ugvc_sim", "--port", String(ports.sim), "--gw-port", String(ports.vehicle), "-v", ...extraArgs], {
     cwd: resolve(REPO, "sim"),
     env: PYTHON_ENV,
   });
-  sim.stdout.resume(); // 사건 기록은 버린다 (파이프가 차서 SIM이 막히면 HEARTBEAT를 못 읽어 Failsafe로 오판)
+  // stdout은 계속 읽는다 (파이프가 차서 SIM이 막히면 HEARTBEAT를 못 읽어 Failsafe로 오판). 사건 기록 줄은 버린다
+  sim.sent = [];
+  createInterface({ input: sim.stdout }).on("line", (line) => {
+    const m = line.match(/^seq=(\d+) ([0-9a-f]{40,})$/);
+    if (m) sim.sent.push({ seq: Number(m[1]), ts: Number(BigInt(`0x${m[2].slice(16, 32)}`)) }); // 헤더 8~15바이트 = timestamp u64
+  });
   sim.stderr.resume();
   return sim;
 }
