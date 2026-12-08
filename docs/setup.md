@@ -212,7 +212,7 @@ NODE_PATH=$(npm root -g) node e2e/smoke.mjs
 NODE_PATH=$(npm root -g) node e2e/smoke.mjs --clock-skew 3000   # HMI 시계를 GW보다 3초 빠르게 (다른 PC 배치)
 ```
 
-탐지 지연 실측(STP 4장, 결과는 [STR 2장](05_STR.md)):
+지연 실측: 탐지 지연과 텔레메트리 화면 반영 지연(STP 4장 "지연 실측", 결과는 [STR 2·3장](05_STR.md)). 텔레메트리 p95가 100ms를 넘으면 `FAIL`:
 
 ```bash
 NODE_PATH=$(npm root -g) node e2e/latency.mjs --duration 60

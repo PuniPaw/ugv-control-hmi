@@ -1,5 +1,5 @@
-// 탐지 지연 실측 (REQ-PERF-002, TBD-01 기준선, STP 4장 "탐지 지연 실측")
-// 실제 GW + DET(결정적 스텁) + HMI(vite dev)를 띄우고, HMI 상태 패널이 보이는 최근 10초 p50·p95를 10초마다 읽는다.
+// 지연 실측 (STP 4장 "지연 실측"): 탐지 지연(REQ-PERF-002, TBD-01 기준선)과 텔레메트리 화면 반영 지연(REQ-PERF-001)
+// 실제 GW + SIM + DET(결정적 스텁) + HMI(vite dev)를 띄우고, HMI 상태 패널이 보이는 최근 10초 p50·p95를 10초마다 읽는다.
 // 창은 대략 겹치지 않는다: 패널 창은 읽은 시각이 아니라 마지막 화면 갱신 시각 기준 10초라 경계가 프레임 간격(100ms)
 // 안에서 밀리고, 그래서 창별 표본 합이 표시 프레임 수보다 몇 개 많을 수 있다. 측정 동안 표시한 프레임의 frame_id 빈 곳
 // (건너뛴 프레임: DET가 건너뛴 것과 HMI가 디코드 상한으로 버린 것을 함께 셈)과 IF-04 onmessage 처리 시간도 센다.
@@ -14,17 +14,21 @@
 //             `python3 tools/gen_det_frames.py --noise <dir>`(장당 약 72KiB)로 만든다.
 //
 // 전제: gateway/build/ugvc_gateway 빌드, python3(websockets), playwright(전역이면 NODE_PATH=$(npm root -g)).
-// 값은 스텁 탐지기 기준이라 추론 시간이 빠진 전달·표시 지연이다(ADR-004).
+// 탐지 지연 값은 스텁 탐지기 기준이라 추론 시간이 빠진 전달·표시 지연이다(ADR-004).
+// 텔레메트리 지연은 측정 동안 SIM이 보낸 TELEMETRY마다 헤더 timestamp(송신 시각) → 그 seq 이상이 상태 패널에 반영된 화면
+// 프레임(rAF) 시각이다(probes.mjs telemetryLatency). SIM은 항상 기본 네임스페이스(GW와 한 PC)에서 돈다. p95가 100ms를
+// 넘으면 실패한다(REQ-PERF-001). 탐지 지연은 목표값이 TBD-01이라 판정하지 않는다.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { timeVideoOnmessage } from "./probes.mjs";
-import { freePort, startDet, startGateway, startVite, stopAll } from "./procs.mjs";
+import { recordShownTelemetry, telemetryLatency, timeVideoOnmessage } from "./probes.mjs";
+import { freePort, startDet, startGateway, startSim, startVite, stopAll } from "./procs.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH ?? "playwright");
 
 const WINDOW_S = 10; // 상태 패널의 지연 창 (SRS REQ-PERF-002)
+const TELEMETRY_P95_MS = 100; // SRS REQ-PERF-001
 function usage(msg) {
   console.error(`${msg}\n사용: node e2e/latency.mjs [--duration <초, 양의 정수>] [--remote] [--frames <디렉터리>]`);
   process.exit(2);
@@ -82,6 +86,7 @@ async function measure(browser) {
   const videoPort = await freePort();
   const videoHost = remote ? "10.231.0.2" : "127.0.0.1";
   await startDet(ports, videoPort, { frames, ...(remote && { netns: NETNS, gwHost: "10.231.0.1", videoHost }) });
+  const sim = startSim(ports); // STANDBY로 기동해 제자리에 있어도 10Hz로 보낸다
   const vitePort = await freePort();
   await startVite(vitePort, `ws://127.0.0.1:${gw.wsPort}/ws`, `ws://${videoHost}:${videoPort}/video`);
 
@@ -89,6 +94,7 @@ async function measure(browser) {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.addInitScript(timeVideoOnmessage);
+  await page.addInitScript(recordShownTelemetry);
   await page.addInitScript(() => {
     // 표시한 프레임(frame_id 변화)
     window.__shown = [];
@@ -100,12 +106,14 @@ async function measure(browser) {
   });
   await page.goto(`http://127.0.0.1:${vitePort}/`);
   await page.locator('[data-testid="video-panel"][data-status="OK"]').waitFor({ timeout: 10000 });
+  await page.locator('[data-testid="link-state-VEHICLE"]', { hasText: "CONNECTED" }).waitFor({ timeout: 10000 });
   console.log(`· 배치: ${remote ? "DET를 별도 네트워크 네임스페이스(veth)에" : "한 PC(loopback)"}, 영상 ${frames ?? "스텁 기본"}, 창 채우기 ${WINDOW_S}초 뒤 ${windows}개 창 측정`);
   await page.waitForTimeout(WINDOW_S * 1000);
   await page.evaluate(() => {
     window.__shown = [];
     window.__videoMsgMs = [];
   });
+  const telemetryFrom = sim.sent.length;
   const netBefore = remote ? netCounters() : null;
 
   const rows = [];
@@ -119,11 +127,16 @@ async function measure(browser) {
     console.log(`  창 ${i + 1}: p50 ${row.p50}ms · p95 ${row.p95}ms · 표본 ${row.samples} · 결과 없이 표시 ${row.noResult}`);
   }
   const netAfter = remote ? netCounters() : null;
-  const { shown, msgMs } = await page.evaluate(() => ({ shown: window.__shown, msgMs: window.__videoMsgMs }));
+  const { shown, msgMs, telemetryShown } = await page.evaluate(() => ({
+    shown: window.__shown, msgMs: window.__videoMsgMs, telemetryShown: window.__telemetryShown,
+  }));
+  const telemetry = telemetryLatency(sim.sent.slice(telemetryFrom), telemetryShown);
   // 판정은 요약보다 먼저: 표본 없는 창(null)이나 계측하지 못한 onmessage가 요약값(최대)에 섞여 그럴듯한 수로 나오지 않게
   if (errors.length) throw new Error(`페이지 오류: ${errors.join(" | ")}`);
   if (rows.some((r) => r.p50 === null || r.p95 === null)) throw new Error(`표본이 없는 창이 있음 (영상 또는 탐지 결과가 끊김): ${JSON.stringify(rows)}`);
   if (msgMs.length === 0) throw new Error("IF-04 onmessage를 한 번도 재지 못함 (앱이 onmessage setter를 쓰지 않거나 영상이 없음)");
+  // 측정 시간의 9할(10Hz) 넘게 표본이 있어야 한다: 상태 패널이 seq를 내보내지 않거나 SIM 송신 기록이 끊기면 여기서 걸린다
+  if (telemetry.samples < windows * WINDOW_S * 9) throw new Error(`텔레메트리 표본 부족: ${JSON.stringify(telemetry)}`);
   const skipped = shown.slice(1).reduce((n, f, i) => n + Math.max(0, f.id - shown[i].id - 1), 0);
   const span = shown.length ? shown.at(-1).id - shown[0].id + 1 : 0;
   const summary = {
@@ -138,6 +151,7 @@ async function measure(browser) {
     skippedFrames: skipped,
     skippedPct: span ? Math.round((1000 * skipped) / span) / 10 : null,
     onmessageMaxMs: Math.round(Math.max(...msgMs) * 10) / 10,
+    telemetry,
     ...(remote && {
       vethRxMB: Math.round((netAfter.vethRxBytes - netBefore.vethRxBytes) / 1e5) / 10,
       delayedAcks: netAfter.delayedAcks - netBefore.delayedAcks,
@@ -145,8 +159,10 @@ async function measure(browser) {
   };
   console.log(`· 요약: 창별 p50 최대 ${summary.p50Max}ms, p95 최대 ${summary.p95Max}ms, 표본 ${summary.samples}, 결과 없이 표시 ${summary.noResult}`);
   console.log(`        표시 ${summary.shownFrames}프레임, 건너뜀 ${summary.skippedFrames}프레임(${summary.skippedPct}%), IF-04 onmessage 최대 ${summary.onmessageMaxMs}ms`);
+  console.log(`        텔레메트리 → 화면 p50 ${telemetry.p50}ms, p95 ${telemetry.p95}ms, 최대 ${telemetry.max}ms (표본 ${telemetry.samples}, 다음 것에 덮여 함께 반영 ${telemetry.covered})`);
   if (remote) console.log(`        veth 수신 ${summary.vethRxMB}MB, HMI 쪽 네임스페이스 지연 ACK ${summary.delayedAcks}회(loopback 연결 포함)`);
   console.log(JSON.stringify(summary));
+  if (telemetry.p95 > TELEMETRY_P95_MS) throw new Error(`텔레메트리 지연 p95 ${telemetry.p95}ms > ${TELEMETRY_P95_MS}ms (REQ-PERF-001)`);
 }
 
 let browser = null;

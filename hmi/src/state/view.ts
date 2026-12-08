@@ -116,6 +116,7 @@ export interface VehicleRows {
   heading: string;
   position: string;
   flags: string;
+  seq: number; // 이 값을 실은 텔레메트리 seq (화면 반영 지연 실측 REQ-PERF-001이 DOM에서 읽는다)
 }
 
 /** 화면에 보이는 최근 명령 수 */
@@ -255,6 +256,7 @@ export function present(s: HmiState, conn: ConnView, clocks: Clocks): Presented 
       heading: `${v.heading_deg.toFixed(1)}°`,
       position: positionText(v),
       flags: v.flags.join(" · ") || "—",
+      seq: v.seq,
     },
     discarded: s.discarded,
     command: commandView(s, conn, clocks.mono),

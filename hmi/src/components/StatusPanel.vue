@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 상태 패널: 송신원별 링크 상태·10초 유실률, 차량 상태 (REQ-HMI-002), 탐지 지연 (REQ-PERF-002). 문구와 판정은
+// 상태 패널: 송신원별 링크 상태·10초 유실률, 차량 상태 (REQ-HMI-002, data-seq는 REQ-PERF-001 실측용), 탐지 지연 (REQ-PERF-002). 문구와 판정은
 // state/view.ts의 present()와 state/video.ts의 latencyView()가 정하고 여기서는 그리기만 한다.
 import type { LinkState, Source } from "../if03/messages";
 import type { LatencyView } from "../state/video";
@@ -26,7 +26,7 @@ const LINK_CLASS: Record<LinkState, string> = { CONNECTED: "ok", DEGRADED: "warn
       </div>
     </section>
 
-    <section data-testid="vehicle" :class="{ dim: view.stale.vehicle }" :data-stale="view.stale.vehicle">
+    <section data-testid="vehicle" :class="{ dim: view.stale.vehicle }" :data-stale="view.stale.vehicle" :data-seq="view.vehicle?.seq">
       <h2>차량<span v-if="view.vehicle && view.stale.vehicle" class="old"> · 이전 값</span></h2>
       <template v-if="view.vehicle">
         <div class="row"><span class="label">모드</span><span data-testid="mode">{{ view.vehicle.mode }}</span></div>
