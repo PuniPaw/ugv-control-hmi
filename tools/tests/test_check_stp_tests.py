@@ -72,7 +72,7 @@ def test_every_req_id_in_a_name_is_checked_against_srs(name, unknown):
 
 
 @pytest.mark.parametrize("name, multiple", [
-    ("test_REQ_CMD_002_and_REQ_COM_006", True),  # 시험 하나는 요구사항 하나의 증거 (STP 2.7, TC와 1:1)
+    ("test_REQ_CMD_002_and_REQ_COM_006", True),  # 시험 하나는 요구사항 하나의 증거 (STP 2.7)
     ("REQ_HMI_006 and REQ_HMI_007", True),
     ("test_REQ_HMI_006_then_again_REQ_HMI_006", False),  # 같은 ID 반복은 하나로 본다
     ("REQ_HMI_006 only", False),
@@ -139,6 +139,7 @@ SHARED_SAMPLE = """\
 | TC-HMI-006-03 | U | c | `Suite.REQ_HMI_006_x`, `Suite.REQ_HMI_006_x` |
 | TC-CMD-002-07 | U | d | `Codec.REQ_QUAL_001_command`, `Codec.REQ_CMD_002_names` |
 | TC-CMD-002-08 | D | e | `hmi/e2e/smoke.mjs` |
+| TC-HMI-006-04 | U | f | `view.test.ts > no requirement id` |
 """
 
 
@@ -151,4 +152,16 @@ def test_test_listed_in_two_tcs_is_shared():
 
 
 def test_test_whose_req_id_differs_from_its_tc_is_mismatched():
-    assert c.StpRefs(SHARED_SAMPLE).mismatched() == [("TC-CMD-002-07", "Codec.REQ_QUAL_001_command")]
+    assert c.StpRefs(SHARED_SAMPLE).mismatched() == [  # REQ ID가 없는 이름도 TC의 요구사항과 다르다
+        ("TC-CMD-002-07", "Codec.REQ_QUAL_001_command"),
+        ("TC-HMI-006-04", "view.test.ts > no requirement id"),
+    ]
+
+
+def test_tc_id_in_two_rows_is_an_error():
+    r = c.StpRefs(
+        "| TC ID | 수준 | 내용 | 테스트 |\n|---|---|---|---|\n"
+        "| TC-HMI-006-01 | U | a | `Suite.REQ_HMI_006_x` |\n"
+        "| TC-HMI-006-01 | U | b | `Suite.REQ_HMI_006_y` |\n"
+    )
+    assert r.unparsed == ["TC-HMI-006-01: TC ID가 두 행에 있음"]

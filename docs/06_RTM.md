@@ -22,10 +22,10 @@
 |---|---|
 | 요구사항 | 39개 (MVP 34, 고도화 5) |
 | 상태 | **TC 없음** 1, 범위 밖(고도화) 5, 추적됨 33 |
-| TC | 311개 (U252 I41 D17 R1) |
-| TC가 가리키는 시험 이름 | 370개, 코드에 없는 이름 0개 |
-| 실제 시험 | gtest 147, vitest 119, pytest 269 (도구 자체 시험 포함) |
-| 정합성 점검 (4장) | TC와 다른 REQ ID를 단 시험 0, TC 두 개 이상에 적힌 시험 0, 보조 시험 35 |
+| TC | 313개 (U253 I42 D17 R1) |
+| TC가 가리키는 시험 이름 | 373개, 코드에 없는 이름 0개 |
+| 실제 시험 | gtest 147, vitest 119, pytest 270 (도구 자체 시험 포함) |
+| 정합성 점검 (4장) | TC와 다른 REQ ID를 단 시험 0, TC 두 개 이상에 적힌 시험 0, 보조 시험 32 |
 
 ## 3. 요구사항별 추적
 
@@ -37,7 +37,7 @@
 | [REQ-COM-004](#req-com-004) | T | MVP | TC-COM-004-01~04 | U4 | 4 | 2 | 추적됨 |
 | [REQ-COM-005](#req-com-005) | T | MVP | TC-COM-005-01~09 | U8 I1 | 10 | 5 | 추적됨 |
 | [REQ-COM-006](#req-com-006) | T | MVP | TC-COM-006-01~06 | U6 | 6 | 2 | 추적됨 |
-| [REQ-COM-007](#req-com-007) | T | MVP | TC-COM-007-01~03 | U1 I2 | 3 | 3 | 추적됨 |
+| [REQ-COM-007](#req-com-007) | T | MVP | TC-COM-007-01~05 | U2 I3 | 6 | - | 추적됨 |
 | [REQ-COM-008](#req-com-008) | T | MVP | TC-COM-008-01~15 | I15 | 16 | - | 추적됨 |
 | [REQ-CMD-001](#req-cmd-001) | D | MVP | TC-CMD-001-01~13 | U11 D2 | 14 | - | 추적됨 |
 | [REQ-CMD-002](#req-cmd-002) | T | MVP | TC-CMD-002-01~10, 12~19 | U12 I6 | 42 | - | 추적됨 |
@@ -185,6 +185,8 @@
 | TC-COM-007-01 | U | `Heartbeat.REQ_COM_007_emits_1hz` |
 | TC-COM-007-02 | I | `test_REQ_COM_007_heartbeat_sent_while_vehicle_lost` |
 | TC-COM-007-03 | I | `test_REQ_COM_007_heartbeat_interval` |
+| TC-COM-007-04 | I | `test_REQ_COM_007_heartbeat_continues_when_stdout_reader_stalls`<br>`test_REQ_COM_007_heartbeat_continues_when_stderr_reader_stalls` |
+| TC-COM-007-05 | U | `LineSink.REQ_COM_007_publish_does_not_block_when_reader_stalls` |
 
 #### REQ-COM-008
 
@@ -753,6 +755,5 @@ STP 2.7은 시험 하나를 요구사항 하나의 증거로 본다. 시험 이�
 - REQ-COM-004: `GatewayFixture.REQ_COM_004_transitions_carry_source_in_order`, `If03.REQ_COM_004_link_status_fields`
 - REQ-COM-005: `GatewayFixture.REQ_COM_005_stats_loss_rate`, `If03.REQ_COM_005_empty_loss_rate_is_null`, `If03.REQ_COM_005_snapshot_reports_each_source`, `If03.REQ_COM_005_stats_fields`, `LossRate.REQ_COM_005_slot_reuse_clears_old_counts`
 - REQ-COM-006: `GatewayFixture.REQ_COM_006_no_rebase_while_connected`, `GatewayFixture.REQ_COM_006_order_counted`
-- REQ-COM-007: `LineSink.REQ_COM_007_publish_does_not_block_when_reader_stalls`, `test_REQ_COM_007_heartbeat_continues_when_stderr_reader_stalls`, `test_REQ_COM_007_heartbeat_continues_when_stdout_reader_stalls`
 - REQ-SAFE-001: `test_REQ_SAFE_001_heartbeat_watch_3s`, `test_REQ_SAFE_001_never_received_expires_from_start`, `test_REQ_SAFE_001_parses_heartbeat`
 

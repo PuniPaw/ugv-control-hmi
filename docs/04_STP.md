@@ -62,7 +62,7 @@
 | v0.48 | 2026-12-07 | RTM 생성 스크립트 `tools/rtm.py`(이슈 #33은 커밋을 읽지 않는 것으로): 2.6에 RTM 입력(SRS 표·TC 표·실제 시험 목록)과 `--check`, STR과 분리. 2.7의 "앞으로 만들 RTM 생성 스크립트" 문장을 실제 연결 규칙(TC ID)과 어긋남 기록(RTM 4장)으로 바꿈. TC-QUAL-001-01 스크립트 경로를 `tools/rtm.py`로 |
 | v0.49 | 2026-12-08 | PR #86 1차 리뷰 반영: TC-QUAL-001-01 절차를 실제 확인 방법(체크리스트 항목별 TC를 보고 RTM에서 그 TC의 시험을 확인)으로. RTM은 체크리스트를 출력하지 않으며, 시험 이름도 시연 점검도 없이 스크립트만 가리키는 TC는 "시험 없음"으로 낸다(2.6). 관련 문서 버전 갱신 |
 | v0.50 | 2026-12-08 | RTM 4장 정합성 지적 정리(이슈 #52): 2.7 "TC와 시험 1:1"을 "시험 하나는 TC 하나에만"으로 바꾸고 TC 둘 이상에 적힌 시험·TC와 다른 REQ ID를 `check_stp_tests.py`가 실패로, TC에 없는 REQ 시험은 보조 시험으로 정의. TC-HMI-006-14를 TC-HMI-006-07에 합쳐 삭제, TC-HMI-006-15의 배너 기대를 TC-HMI-006-09로, TC-CMD-001-04의 `commands.test.ts` 시험은 TC-CMD-001-05에만. TC-QUAL-001-02~04(U, 헤더·DETECTION·ACK·COMMAND 공용 벡터) 추가, TC-CMD-002-07의 COMMAND 벡터 시험을 TC-QUAL-001-04로 옮김. TC-COM-001-01·02·04, TC-COM-002-02에 같은 내용의 Python(·C++ 디코더) 시험 추가 |
-| v0.51 | 2026-12-08 | PR #87 1차 리뷰 반영: 시험을 옮긴 뒤 원래 TC에 남은 기대 결과 정리. TC-CMD-001-04의 "같은 req_id 결과 재전달은 바꾸지 않음"을 그것을 확인하는 `commands.test.ts` 시험이 있는 TC-CMD-001-05로 옮김. TC-CMD-002-07 기대 결과의 "공용 벡터와 같은 바이트"(TC-QUAL-001-04로 옮긴 시험의 기대)를 남은 시험이 확인하는 cmd_type 이름 해석으로 바꿈. 관련 문서 SDD v0.10.11 |
+| v0.51 | 2026-12-08 | PR #87 1차 리뷰 반영: 시험을 옮긴 뒤 원래 TC에 남은 기대 결과 정리. TC-CMD-001-04의 "같은 req_id 결과 재전달은 바꾸지 않음"을 그것을 확인하는 `commands.test.ts` 시험이 있는 TC-CMD-001-05로 옮김. TC-CMD-002-07 기대 결과의 "공용 벡터와 같은 바이트"(TC-QUAL-001-04로 옮긴 시험의 기대)를 남은 시험이 확인하는 cmd_type 이름 해석으로 바꿈. 관련 문서 SDD v0.10.11. 낮음 지적 반영: 2.7 첫 항목의 옛 "TC와 시험 1:1" 문구, TC-HMI-006-07의 006-14 삭제 버전(v0.49까지), TC-COM-001-04 기대 결과(디코더는 예약 비트 보존), TC-QUAL-001-03에 COMMAND 길이 틀림. TC-COM-007-04(I)·05(U) 추가: 5장 "출력이 막힐 때"가 직접 가리키던 보조 시험 3개를 TC로, 5장 표는 TC ID를 가리킴 |
 
 ---
 
@@ -134,7 +134,7 @@ GW의 이벤트는 콜백이 아니라 반환값이다. 링크 전이는 `Gatewa
 - vitest 시험은 3장 표에 "파일 이름 > 시험 이름"으로 적는다 (예: `hmiState.test.ts > REQ_HMI_002 starts with no link state until the GW reports one`). HMI 시험 파일은 `describe`를 쓰지 않아 it 제목이 곧 시험 이름이다. `check_stp_tests.py`는 `vitest list --json`의 실제 목록과 비교한다
 - 시험 이름에는 모두 REQ ID를 단다 (RTM grep에서 빠지지 않도록). 예외: 검사 도구 자체 시험(`tools/tests/`)은 제품 요구사항의 증거가 아니므로 REQ ID를 달지 않고 STP·RTM 대상이 아니다. 도구만 바꾸는 커밋도 같은 이유로 REQ ID 없이 `test(tools):`·`fix(tools):`로 쓴다
 - 예외: SIM 차량 운동 모사 자체의 정확도 시험(`sim/tests/test_vehicle.py`: 경로점 방향 이동, 경로점·복귀 주행, 도착 뒤 STANDBY, 남은 경로의 LSB 변환, 배터리)은 시험 장비(차량 모사기)의 동작이라 REQ ID를 달지 않고 STP·RTM 대상이 아니다. 명령·Failsafe가 차량 상태에 미치는 영향 중 요구사항에 해당하는 것(정지 유지, 재개 금지·해제)은 `Simulator` 시험(TC-SAFE)으로 추적한다
-- 시험 하나는 요구사항 하나의 증거다. 시험 이름에는 REQ ID를 하나만 단다(같은 ID를 되풀이한 것은 하나로 본다). 서로 다른 ID가 둘 이상이면 RTM grep이 한 시험을 두 요구사항에 이어 아래의 TC와 시험 1:1 규칙이 깨지므로, `check_stp_tests.py`가 실패한다. 이름의 ID는 모두 SRS와 대조한다. 다른 요구사항도 증명해야 하면 그 요구사항의 TC와 시험을 따로 둔다. RTM(`tools/rtm.py`)은 TC ID로 요구사항을 잇는다. 아래 규칙 때문에 시험 이름의 ID로 이어도 같은 요구사항에 닿는다
+- 시험 하나는 요구사항 하나의 증거다. 시험 이름에는 REQ ID를 하나만 단다(같은 ID를 되풀이한 것은 하나로 본다). 서로 다른 ID가 둘 이상이면 RTM grep이 한 시험을 두 요구사항에 이어 아래의 "시험 하나는 TC 하나에만" 규칙이 깨지므로, `check_stp_tests.py`가 실패한다. 이름의 ID는 모두 SRS와 대조한다. 다른 요구사항도 증명해야 하면 그 요구사항의 TC와 시험을 따로 둔다. RTM(`tools/rtm.py`)은 TC ID로 요구사항을 잇는다. 아래 규칙 때문에 시험 이름의 ID로 이어도 같은 요구사항에 닿는다
 - 시험 이름에서 `req`·`REQ` 뒤에 영역 이름과 숫자가 바로 오는 약어(예: `req_cmd_3`)는 REQ ID와 구분할 수 없어 형식 오류로 걸린다. 이런 약어는 쓰지 않는다(`request_cmd_3`처럼 풀어 쓴다)
 - 시험 하나는 TC 하나에만 속한다(TC 하나는 시험 여럿을 가질 수 있다). 대응 관계는 3장 표의 "테스트" 열이 정본이다. 시험이 TC 둘 이상에 적히거나, 시험 이름의 REQ ID가 그 시험을 적은 TC의 요구사항과 다르면 `check_stp_tests.py`가 실패한다
 - REQ ID를 달았지만 TC에 적지 않은 시험은 **보조 시험**이다. 요구사항의 합격 기준을 직접 보이는 시험은 TC에 적고, 그보다 좁은 세부(다른 층의 필드 형식, CRC·길이 같은 경계, 리뷰에서 찾은 결함의 회귀 시험)는 보조 시험으로 둔다. 보조 시험도 기준 시험으로 매번 돌고 이름으로 요구사항에 이어지며, RTM 4.3에 요구사항별로 나열된다
@@ -157,7 +157,7 @@ GW의 이벤트는 콜백이 아니라 반환값이다. 링크 전이는 `Gatewa
 | TC-COM-001-01 | U | 정상 TELEMETRY 디코딩 (`telemetry_nominal`, C++·Python 각각) | 모든 필드가 벡터 값과 일치 | `Codec.REQ_COM_001_decode_telemetry`, `test_REQ_COM_001_decode_telemetry` |
 | TC-COM-001-02 | U | 필드 경계값 디코딩(C++·Python 각각): lat ±900000000, lon ±1800000000, heading 35999, speed 3000, battery 0·100, mode 0·4 (`telemetry_bounds_*`) | 전부 수락, 값 일치 | `Codec.REQ_COM_001_decode_bounds`, `test_REQ_COM_001_decode_bounds` |
 | TC-COM-001-03 | U | 인코딩 결과가 벡터 hex와 일치 (C++, Python 각각) | 바이트 단위 일치 | `Codec.REQ_COM_001_encode_matches_vector`, `test_REQ_COM_001_encode_matches_vector` |
-| TC-COM-001-04 | U | status_flags 예약 비트(4–15)가 1인 패킷 (검증기, C++·Python 디코더) | 수락, 예약 비트 무시 | `Validator.REQ_COM_001_reserved_bits_ignored`, `Codec.REQ_COM_001_reserved_bits_preserved_by_decoder`, `test_REQ_COM_001_reserved_bits_preserved_by_decoder` |
+| TC-COM-001-04 | U | status_flags 예약 비트(4–15)가 1인 패킷 (검증기, C++·Python 디코더) | 검증기는 수락하고 예약 비트를 무시, 디코더는 예약 비트를 그대로 보존(벡터 값과 일치) | `Validator.REQ_COM_001_reserved_bits_ignored`, `Codec.REQ_COM_001_reserved_bits_preserved_by_decoder`, `test_REQ_COM_001_reserved_bits_preserved_by_decoder` |
 | TC-COM-001-05 | I | 10Hz TELEMETRY 600개(60초) 송신, 3회 반복 | 매 회 rx_count = 600, lost_count = 0, 오류 계수 전부 0 | `test_REQ_COM_001_10hz_no_loss` |
 
 ### 3.2 REQ-COM-002 검증 규칙 위반 폐기, 원인별 계수
@@ -242,6 +242,8 @@ GW의 이벤트는 콜백이 아니라 반환값이다. 링크 전이는 `Gatewa
 | TC-COM-007-01 | U | 가짜 시계로 2.95s 진행 (시작 즉시 1개, 이후 1s마다) | HEARTBEAT 3개: msg_type `0x20`, payload_len 0, seq 0·1·2, CRC 유효 | `Heartbeat.REQ_COM_007_emits_1hz` |
 | TC-COM-007-02 | I | 실제 GW를 차량 패킷 없이 실행 (VEHICLE 링크 LOST) | HEARTBEAT 3개 수신, 간격 1000 ± 100ms, 그동안 link_status는 LOST | `test_REQ_COM_007_heartbeat_sent_while_vehicle_lost` |
 | TC-COM-007-03 | I | 모의 SIM이 UDP 15010에서 30개 수신 | 간격이 모두 1000 ± 100ms | `test_REQ_COM_007_heartbeat_interval` |
+| TC-COM-007-04 | I | 실제 GW의 출력을 아무도 읽지 않음. stdout: DETECTION 32객체 30Hz로 6s 동안 파이프를 채움. stderr: 미리 가득 찬 파이프를 stderr로 주고 4s | stdout: HEARTBEAT 5개 이상, 간격 모두 1.2s 미만. stderr: HEARTBEAT 3개 이상 | `test_REQ_COM_007_heartbeat_continues_when_stdout_reader_stalls`, `test_REQ_COM_007_heartbeat_continues_when_stderr_reader_stalls` |
+| TC-COM-007-05 | U | 읽는 쪽이 없는 파이프에 `LineSink`로 200B 줄 5000개 publish(대기열 100줄) | publish가 500ms 안에 돌아옴(막히지 않음), 잃은 줄 수 > 0 | `LineSink.REQ_COM_007_publish_does_not_block_when_reader_stalls` |
 
 ### 3.8 REQ-COM-008 IF-03 WebSocket 중계
 
@@ -271,7 +273,7 @@ GW의 이벤트는 콜백이 아니라 반환값이다. 링크 전이는 `Gatewa
 |---|---|---|---|---|
 | TC-QUAL-001-01 | R | 아래 체크리스트의 각 항목에 대응하는 TC가 있는지 확인하고, 그 TC의 시험이 코드에 있는지 RTM(`tools/rtm.py`로 생성)의 해당 요구사항 행에서 확인 | 각 항목에 대응하는 U 수준 TC가 1개 이상 있고 모두 통과(통과는 STR) | (스크립트 `tools/rtm.py`) |
 | TC-QUAL-001-02 | U | 헤더·big-endian: 바이트 읽기·쓰기 순서, 음수 i32 왕복, 헤더 인코딩·디코딩을 공용 벡터와 비교(C++·Python), 헤더 왕복 | 벡터와 바이트 단위 일치, 왕복 값 일치 | `Bytes.REQ_QUAL_001_read_is_big_endian`, `Bytes.REQ_QUAL_001_write_is_big_endian`, `Bytes.REQ_QUAL_001_i32_negative_roundtrip`, `Frame.REQ_QUAL_001_encode_matches_vectors`, `Frame.REQ_QUAL_001_decode_header_matches_vectors`, `Frame.REQ_QUAL_001_header_roundtrip`, `test_REQ_QUAL_001_encode_matches_vectors`, `test_REQ_QUAL_001_decode_header_matches_vectors` |
-| TC-QUAL-001-03 | U | DETECTION·ACK 인코딩·디코딩을 공용 벡터와 비교(C++·Python), DETECTION 길이가 count와 다름, ACK 길이 틀림 | 벡터와 바이트 단위 일치, 길이가 틀리면 디코드 결과 없음 | `Codec.REQ_QUAL_001_detection_matches_vectors`, `Codec.REQ_QUAL_001_ack_matches_vectors`, `test_REQ_QUAL_001_detection_matches_vector`, `test_REQ_QUAL_001_detection_length_must_match_count`, `test_REQ_QUAL_001_ack_matches_vector`, `test_REQ_QUAL_001_wrong_length_returns_none` |
+| TC-QUAL-001-03 | U | DETECTION·ACK 인코딩·디코딩을 공용 벡터와 비교(C++·Python), DETECTION 길이가 count와 다름, ACK·COMMAND 길이 틀림 | 벡터와 바이트 단위 일치, 길이가 틀리면 디코드 결과 없음 | `Codec.REQ_QUAL_001_detection_matches_vectors`, `Codec.REQ_QUAL_001_ack_matches_vectors`, `test_REQ_QUAL_001_detection_matches_vector`, `test_REQ_QUAL_001_detection_length_must_match_count`, `test_REQ_QUAL_001_ack_matches_vector`, `test_REQ_QUAL_001_wrong_length_returns_none` |
 | TC-QUAL-001-04 | U | COMMAND 인코딩을 공용 벡터와 비교(GW C++, Python codec), SIM 수신부가 같은 벡터를 해석, WAYPOINT 필드 | 벡터와 바이트 단위 일치, 해석한 필드가 벡터 값과 같음 | `Codec.REQ_QUAL_001_command_matches_vectors`, `test_REQ_QUAL_001_command_matches_vector`, `test_REQ_QUAL_001_parses_command_vectors`, `test_REQ_QUAL_001_waypoint_fields` |
 
 체크리스트:
@@ -329,7 +331,7 @@ REQ-HMI-001의 "경로점" 표시는 단위 시험(TC-HMI-001-11·12)과, 실제
 | TC-HMI-006-04 | U | 열린 직후부터 4s 무수신, 메시지를 받을 때마다 다시 잼. 접속 시도가 5s 안에 열리지 않음 | 소켓을 닫고 재시도(사유 idle timeout / connect timeout), 버린 소켓의 이벤트는 전달 안 됨 | `wsConnection.test.ts > REQ_HMI_006 an open connection that receives nothing for 4s is closed and retried`, `wsConnection.test.ts > REQ_HMI_006 a connect attempt that does not open within 5s is closed and retried` |
 | TC-HMI-006-05 | U | 소켓 생성이 예외(잘못된 주소)를 던짐 | 같은 재시도 경로, 간격은 계속 늘어남 | `wsConnection.test.ts > REQ_HMI_006 a socket constructor that throws goes through the same retry path` |
 | TC-HMI-006-06 | U | stop() 뒤, start() 두 번 | 소켓 닫힘, 이후 메시지·close 전달 없음, 재시도 없음 / 살아 있는 소켓은 하나 | `wsConnection.test.ts > REQ_HMI_006 stop() closes the socket, stops all events and schedules no retry`, `wsConnection.test.ts > REQ_HMI_006 calling start() twice keeps a single live socket` |
-| TC-HMI-006-07 | U | 신선도: 연결의 첫 stats 전(재접속 직후 포함, telemetry만 오고 stats가 오지 않는 경우 포함. v0.48까지의 TC-HMI-006-14), 마지막 stats 후 2000ms·2001ms, 기준선보다 2000ms·2001ms 늦게 도착 | WAITING, FRESH, STALE, FRESH, STALE | `hmiState.test.ts > REQ_HMI_006 WAITING before the first stats of a connection, for at most 2s`, `hmiState.test.ts > REQ_HMI_006 FRESH within 2s of the last stats, STALE after`, `hmiState.test.ts > REQ_HMI_006 STALE when stats arrive more than 2s later than the connection baseline` |
+| TC-HMI-006-07 | U | 신선도: 연결의 첫 stats 전(재접속 직후 포함, telemetry만 오고 stats가 오지 않는 경우 포함. v0.49까지의 TC-HMI-006-14), 마지막 stats 후 2000ms·2001ms, 기준선보다 2000ms·2001ms 늦게 도착 | WAITING, FRESH, STALE, FRESH, STALE | `hmiState.test.ts > REQ_HMI_006 WAITING before the first stats of a connection, for at most 2s`, `hmiState.test.ts > REQ_HMI_006 FRESH within 2s of the last stats, STALE after`, `hmiState.test.ts > REQ_HMI_006 STALE when stats arrive more than 2s later than the connection baseline` |
 | TC-HMI-006-08 | U | GW·HMI 시계 차 −5s, +3s, +1h | 제때 온 stats는 FRESH, 2.5s 늦은 stats는 STALE (시계 차 무관) | `hmiState.test.ts > REQ_HMI_006 freshness ignores a constant clock difference between GW and HMI` |
 | TC-HMI-006-09 | U | 배너와 흐림 정책 | 첫 접속 "GW 접속 중"(warn), 재접속 대기는 남은 초, 대기·지연·정상 구분, 기준선 재설정 중은 warn "GW 데이터 지연 · 기준선 재설정 중". GW 끊김·지연이면 전체, 차량 링크가 CONNECTED가 아니면 차량 값만 흐림 | `view.test.ts > REQ_HMI_006 banner distinguishes first connect, disconnect with countdown, waiting, stale and ok`, `view.test.ts > REQ_HMI_006 dims everything when GW is down or stale, and vehicle values when the vehicle link is not CONNECTED` |
 | TC-HMI-006-10 | U | 기본 주소 | 페이지 호스트를 따르고 VITE_GW_URL이 우선 | `wsConnection.test.ts > REQ_HMI_006 default URL follows the page host, override wins` |
@@ -773,6 +775,6 @@ NODE_PATH=$(npm root -g) node e2e/latency.mjs --duration 60 --remote --frames <�
 | RFC 1982 경계 | 차이가 정확히 2^31이면 "크지 않음" → 폐기 | TC-COM-006-03 |
 | 최대 길이 | 수신 길이 > 1200이면 ①에서 length. 헤더·길이·CRC가 서로 맞아도 마찬가지 (GW 수신 버퍼는 1201B라 초과분은 잘려서 들어온다) | TC-COM-002-03 |
 | DETECTION count 초과 | count와 길이가 맞으면 ⑦ 통과, ⑧ range로 폐기. 1200B 안에 들어가는 count 33~105가 해당 | TC-COM-002-11 |
-| 출력이 막힐 때 | stdout·stderr를 읽는 쪽이 멈추거나 사라져도 판정 주기와 HEARTBEAT 1Hz는 계속된다. stdout 대기열(1000줄)을 넘거나 읽는 쪽이 닫혀 잃은 줄은 세어 stderr에 개수를 알린다. GW는 상속받은 fd의 플래그(O_NONBLOCK)를 바꾸지 않는다 | `test_REQ_COM_007_heartbeat_continues_when_stdout_reader_stalls`, `test_REQ_COM_007_heartbeat_continues_when_stderr_reader_stalls`, `LineSink.REQ_COM_007_publish_does_not_block_when_reader_stalls` |
+| 출력이 막힐 때 | stdout·stderr를 읽는 쪽이 멈추거나 사라져도 판정 주기와 HEARTBEAT 1Hz는 계속된다. stdout 대기열(1000줄)을 넘거나 읽는 쪽이 닫혀 잃은 줄은 세어 stderr에 개수를 알린다. GW는 상속받은 fd의 플래그(O_NONBLOCK)를 바꾸지 않는다 | TC-COM-007-04, 05 |
 | 유실률 | 유실 / (수신 + 유실), 1초 버킷 10개, 창이 비면 null. seq·유실은 스트림별로 세고, IF-03 `stats`는 송신원 단위이므로 그 송신원의 모든 스트림을 합산해 보고한다 | TC-COM-005-04 ~ 07 |
 | HEARTBEAT | 차량 링크 상태와 무관하게 GW 동작 중 항상 1Hz 송신 | TC-COM-007-02 |
