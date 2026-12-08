@@ -1,5 +1,5 @@
 // HMI 시연 점검 (STP 수준 D: TC-HMI-001-03·13, TC-HMI-002-03, TC-HMI-003-08, TC-HMI-004-07·11·12, TC-HMI-006-01, TC-HMI-006-11,
-// TC-HMI-008-13·15·16, TC-CMD-001-08·09, TC-CMD-004-02, TC-AI-001-04, TC-PERF-001-01, TC-PERF-002-02)
+// TC-HMI-008-13·15·16, TC-CMD-001-08·09, TC-CMD-004-02, TC-AI-001-04, TC-PERF-001-02, TC-PERF-002-02)
 // 실제 GW + SIM + DET + HMI(vite dev)를 띄우고 브라우저(Playwright chromium)로 화면을 확인한다.
 //
 //   node e2e/smoke.mjs [--screenshot <png>] [--clock-skew <ms>]
@@ -11,7 +11,8 @@
 // 판정은 화면 문구의 부분 일치가 아니라 data-level·data-stale 속성으로 한다.
 import { createRequire } from "node:module";
 import { freePort, startDet, startGateway, startSim, startVite, stop, stopAll } from "./procs.mjs";
-import { recordShownTelemetry, telemetryLatency, timeVideoOnmessage } from "./probes.mjs";
+import { recordShownTelemetry, timeVideoOnmessage } from "./probes.mjs";
+import { TELEMETRY_P95_LIMIT_MS, telemetryLatency } from "./telemetryLatency.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH ?? "playwright");
@@ -133,13 +134,14 @@ async function scenario(browser) {
   page.on("pageerror", (e) => pageErrors.push(e.message));
   // IF-04 onmessage 처리 시간(TC-HMI-008-16, ICD 8.1): 메인 스레드를 막으면 DET 격리가 무너진다(#79)
   await page.addInitScript(timeVideoOnmessage);
-  // 텔레메트리 화면 반영 시각(TC-PERF-001-01). 아래 시계 옮기기보다 먼저 넣어 옮기지 않은 벽시계로 잰다
+  // 텔레메트리 화면 반영 시각(TC-PERF-001-02). 옮기지 않은 벽시계로 잰다(아래 스크립트가 window.__realDateNow를 남김)
   await page.addInitScript(recordShownTelemetry);
   // 페이지 시계를 옮길 수 있게 한다: 시작 시 --clock-skew, 중간에 window.__clockSkew 변경(계단 변화)
   // GW WebSocket 생성 횟수를 센다 (vite HMR 소켓은 빼고): 기준선 재설정이 실제 재접속으로 일어났는지 확인
   // 배너 변화는 MutationObserver로 빠짐없이 기록한다 (재설정 접속 중 배너는 수 ms만 보일 수 있다)
   await page.addInitScript(([skew, gwPath]) => {
     const real = Date.now.bind(Date);
+    window.__realDateNow = real;
     window.__clockSkew = skew;
     Date.now = () => real() + window.__clockSkew;
     window.__gwSocketsCreated = 0;
@@ -308,9 +310,12 @@ async function scenario(browser) {
   const n2 = await drawnPoints();
   if (!(n2 >= n1 + 20)) throw new Error(`궤적이 늘지 않음: ${n1} -> ${n2} (3초, 10Hz)`);
   // REQ-PERF-001: SIM 송신(헤더 timestamp) → 그 seq 이상이 상태 패널에 반영된 화면 프레임. 같은 PC라 두 벽시계가 같다
-  const perf = telemetryLatency(sim.sent.slice(perfFrom), await page.evaluate(() => window.__telemetryShown));
-  step(`   텔레메트리 → 화면 p50 ${perf.p50}ms · p95 ${perf.p95}ms · 최대 ${perf.max}ms (표본 ${perf.samples}개, 다음 것에 덮여 함께 반영 ${perf.covered}개)`);
-  if (!(perf.samples >= 30 && 0 <= perf.p50 && perf.p95 <= 100)) throw new Error(`2: 텔레메트리 지연 ${JSON.stringify(perf)} (REQ-PERF-001 p95 100ms)`);
+  const shownTelemetry = await page.evaluate(() => window.__telemetryShown);
+  const perf = telemetryLatency(sim.sent.slice(perfFrom), shownTelemetry, Date.now());
+  step(`   텔레메트리 → 화면 p50 ${perf.p50}ms · p95 ${perf.p95}ms · 최대 ${perf.max}ms (표본 ${perf.samples}개, 다음 것에 덮여 함께 반영 ${perf.covered}개, 반영 안 됨 ${perf.late}개)`);
+  if (!(perf.samples >= 30 && 0 <= perf.p50 && perf.p95 <= TELEMETRY_P95_LIMIT_MS)) {
+    throw new Error(`2: 텔레메트리 지연 ${JSON.stringify(perf)} (REQ-PERF-001 p95 ${TELEMETRY_P95_LIMIT_MS}ms)`);
+  }
   await checkPage(page);
 
   step("2b. 연결 중 HMI 시계 +3초 계단 변화: 데이터 지연 → 기준선 재설정(재접속 1회, 연결 끊김 표시 없음) → 다시 ok");

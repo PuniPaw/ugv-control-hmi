@@ -4,9 +4,9 @@
 |---|---|
 | 문서번호 | UGVC-STP-001 |
 | 시스템 | AI 표적 탐지 기반 UGV 원격 관제 시스템 (가칭 UGVC) |
-| 버전 | v0.52 (초안) |
+| 버전 | v0.53 (초안) |
 | 작성일 | 2026-11-10 |
-| 관련 문서 | UGVC-SRS-001 v0.18, UGVC-ICD-001 v0.23, UGVC-SDD-001 v0.10.12, ADR-001, ADR-002, ADR-004 |
+| 관련 문서 | UGVC-SRS-001 v0.18, UGVC-ICD-001 v0.23, UGVC-SDD-001 v0.10.13, ADR-001, ADR-002, ADR-004 |
 
 ## 개정 이력
 
@@ -64,6 +64,7 @@
 | v0.50 | 2026-12-08 | RTM 4장 정합성 지적 정리(이슈 #52): 2.7 "TC와 시험 1:1"을 "시험 하나는 TC 하나에만"으로 바꾸고 TC 둘 이상에 적힌 시험·TC와 다른 REQ ID를 `check_stp_tests.py`가 실패로, TC에 없는 REQ 시험은 보조 시험으로 정의. TC-HMI-006-14를 TC-HMI-006-07에 합쳐 삭제, TC-HMI-006-15의 배너 기대를 TC-HMI-006-09로, TC-CMD-001-04의 `commands.test.ts` 시험은 TC-CMD-001-05에만. TC-QUAL-001-02~04(U, 헤더·DETECTION·ACK·COMMAND 공용 벡터) 추가, TC-CMD-002-07의 COMMAND 벡터 시험을 TC-QUAL-001-04로 옮김. TC-COM-001-01·02·04, TC-COM-002-02에 같은 내용의 Python(·C++ 디코더) 시험 추가 |
 | v0.51 | 2026-12-08 | PR #87 1차 리뷰 반영: 시험을 옮긴 뒤 원래 TC에 남은 기대 결과 정리. TC-CMD-001-04의 "같은 req_id 결과 재전달은 바꾸지 않음"을 그것을 확인하는 `commands.test.ts` 시험이 있는 TC-CMD-001-05로 옮김. TC-CMD-002-07 기대 결과의 "공용 벡터와 같은 바이트"(TC-QUAL-001-04로 옮긴 시험의 기대)를 남은 시험이 확인하는 cmd_type 이름 해석으로 바꿈. 관련 문서 SDD v0.10.11. 낮음 지적 반영: 2.7 첫 항목의 옛 "TC와 시험 1:1" 문구, TC-HMI-006-07의 006-14 삭제 버전(v0.49까지), TC-COM-001-04 기대 결과(디코더는 예약 비트 보존), TC-QUAL-001-03에 COMMAND 길이 틀림. TC-COM-007-04(I)·05(U) 추가: 5장 "출력이 막힐 때"가 직접 가리키던 보조 시험 3개를 TC로, 5장 표는 TC ID를 가리킴 |
 | v0.52 | 2026-12-08 | REQ-PERF-001 텔레메트리 송신 → HMI 화면 반영 지연: 3.34 TC-PERF-001-01(D, 시연 점검 2단계에서 SIM 송신 시각(헤더 timestamp) → 그 seq 이상이 상태 패널에 반영된 화면 프레임, 표본 30개 이상·p95 100ms 이하) 추가. 4장 "탐지 지연 실측"을 "지연 실측"으로 바꾸고 텔레메트리 지연(60초, p95 100ms 넘으면 실패)을 함께 잼. 실측값은 STR 3장. 1.2 범위 표 |
+| v0.53 | 2026-12-08 | PR #89 1차 리뷰 반영: 3.34 짝짓기에서 읽은 시각에 100ms 넘게 반영되지 않은 송신을 빼지 않고 "읽은 시각 − 송신 시각"으로 넣음(끝에서 화면 반영이 멈춰도 통과하던 결함). 짝짓기·판정을 `hmi/e2e/telemetryLatency.mjs`로 분리하고 TC-PERF-001-01(U) 추가, 시연 점검은 TC-PERF-001-02로. 검증 방법 T를 D에서 판정하는 이유, 시계 init 스크립트 순서 무관. 관련 문서 SDD v0.10.13 |
 
 ---
 
@@ -693,17 +694,18 @@ U 수준의 시각은 가짜 시각(2.2)이다. 스텁 패턴은 SDD 10.3, 송�
 
 ### 3.34 REQ-PERF-001 텔레메트리 송신 → HMI 화면 반영 지연 (SIM·GW·HMI)
 
-실제 SIM·GW·HMI를 한 PC에서 띄우고 잰다(SRS 전제 "단일 PC"). 표본 하나는 SIM이 보낸 TELEMETRY 하나다.
+SRS 검증 방법은 T(시험)이지만, 재는 양이 SIM·GW·브라우저 화면을 모두 지나는 시간이라 판정은 실제 구성요소를 띄우는 시연 점검(D)에서 한다. 짝짓기와 판정 규칙은 U로 고정한다(3.31 REQ-PERF-002와 같은 구성). 한 PC에서 잰다(SRS 전제 "단일 PC"). 표본 하나는 SIM이 보낸 TELEMETRY 하나다.
 
 - **송신 시각**: SIM이 보내기 직전에 찍은 헤더 timestamp(ms, 버림). SIM을 `-v`로 띄워 보낸 프레임을 읽는다(`hmi/e2e/procs.mjs` `startSim`).
-- **화면 반영 시각**: 상태 패널 차량 섹션의 `data-seq`(그 값을 실은 텔레메트리 seq)가 바뀐 화면 프레임의 `requestAnimationFrame` 시각(그리기 직전, 벽시계 ms, `hmi/e2e/probes.mjs` `recordShownTelemetry`). 페이지 시계를 옮기는 시연 점검(`--clock-skew`)에서도 옮기기 전 시계를 쓴다.
-- **짝짓기**: 보낸 것마다 그 seq 이상이 처음 화면에 나온 시각(`telemetryLatency`). 한 화면 프레임 안에 다음 텔레메트리가 와서 덮인 seq는 덮은 쪽이 나온 시각으로 센다(위로 어림). 측정이 끝날 때 아직 화면에 안 나온 끝부분은 뺀다. 순위는 최근접(3.31과 같음).
+- **화면 반영 시각**: 상태 패널 차량 섹션의 `data-seq`(그 값을 실은 텔레메트리 seq)가 바뀐 화면 프레임의 `requestAnimationFrame` 시각(그리기 직전, 벽시계 ms, `hmi/e2e/probes.mjs` `recordShownTelemetry`). 페이지 시계를 옮기는 시연 점검(`--clock-skew`)에서도 옮기기 전 시계를 쓴다(init 스크립트 실행 순서와 무관하게, 시계를 옮기는 스크립트가 남긴 원래 `Date.now`를 씀).
+- **짝짓기**: 보낸 것마다 그 seq 이상이 처음 화면에 나온 시각(`hmi/e2e/telemetryLatency.mjs`). 한 화면 프레임 안에 다음 텔레메트리가 와서 덮인 seq는 덮은 쪽이 나온 시각으로 센다(위로 어림). 화면 기록을 읽은 시각에 아직 화면에 안 나온 것은, 보낸 지 100ms(상한)가 넘었으면 "읽은 시각 − 송신 시각"을 표본으로 넣고(반영 안 됨, 실제 지연의 아래 어림이라 상한을 넘는 값으로 판정에 들어감), 100ms 안이면 전달 중이라 뺀다. 그래서 측정 끝에 화면 반영이 멈추면 p95가 상한을 넘어 실패한다. 순위는 최근접(3.31과 같음).
 
 SIM(10Hz)과 화면(60Hz)의 주기가 정수배라 짧은 측정에서는 송신과 화면 프레임의 위상이 거의 고정되어 값이 한쪽에 몰린다. 화면 프레임을 기다리는 시간은 최대 한 프레임(16.7ms)이므로 긴 측정(4장 "지연 실측", 60초)으로 분포를 본다.
 
 | TC ID | 수준 | 내용 | 기대 결과 | 테스트 |
 |---|---|---|---|---|
-| TC-PERF-001-01 | D | 실제 SIM·GW·HMI 한 PC: 차량 링크 CONNECTED부터 WAYPOINT 명령·주행·궤적 확인이 끝날 때까지(약 4s) SIM이 보낸 TELEMETRY마다 화면 반영 지연을 잼 | 표본 30개 이상, 0ms ≤ p50, p95 ≤ 100ms, 값 출력. 변이 확인: 화면 반영 시각에 200ms를 더하면 실패 | `hmi/e2e/smoke.mjs` 2단계 |
+| TC-PERF-001-01 | U | 송신 5개 중 1은 2에 덮여 반영, 4는 읽기 50ms 전 송신 / 41개(100ms 간격) 중 끝 10개가 반영되지 않음, 읽기 1ms 전에 마지막 송신 / 미반영 1개, 나이 100ms·101ms / 표본 없음 | 표본 4(p50 15·p95 115·최대 115, 덮임 1, 전달 중 1) / 표본 40(반영 안 됨 9, 전달 중 1), p50 5, p95 100ms 초과 / 전달 중 1(표본 0) · 반영 안 됨 1(p95 101) / 모두 null·0. 변이 확인: 반영 안 됨을 빼게 고치면 실패 | `telemetryLatency.test.ts > REQ_PERF_001 telemetry latency pairs each send with the first shown seq at or after it, counts unshown sends older than the limit, and fails a display stall` |
+| TC-PERF-001-02 | D | 실제 SIM·GW·HMI 한 PC: 차량 링크 CONNECTED부터 WAYPOINT 명령·주행·궤적 확인이 끝날 때까지(약 4s) SIM이 보낸 TELEMETRY마다 화면 반영 지연을 잼 | 표본 30개 이상, 0ms ≤ p50, p95 ≤ 100ms, 값 출력. 변이 확인: 화면 반영 시각에 200ms를 더하면 실패 | `hmi/e2e/smoke.mjs` 2단계 |
 
 ---
 
@@ -730,7 +732,7 @@ SIM(10Hz)과 화면(60Hz)의 주기가 정수배라 짧은 측정에서는 송�
 - **합격 기준**: 30개 간격 모두 1000 ± 100ms, 모든 패킷이 검증 규칙 ①~⑤를 통과
 - **자동화**: `tests/integration/test_stp_com.py::test_REQ_COM_007_heartbeat_interval` (`-m slow`)
 
-### TC-HMI-001-03·13, TC-HMI-002-03, TC-HMI-003-08, TC-HMI-004-07·11·12, TC-HMI-006-01, TC-HMI-006-11, TC-HMI-008-13·15·16, TC-CMD-001-08·09, TC-CMD-004-02, TC-AI-001-04, TC-PERF-001-01, TC-PERF-002-02 시연 점검
+### TC-HMI-001-03·13, TC-HMI-002-03, TC-HMI-003-08, TC-HMI-004-07·11·12, TC-HMI-006-01, TC-HMI-006-11, TC-HMI-008-13·15·16, TC-CMD-001-08·09, TC-CMD-004-02, TC-AI-001-04, TC-PERF-001-02, TC-PERF-002-02 시연 점검
 
 1. `gateway/build/ugvc_gateway`를 빌드하고 `hmi/`에서 `npm install`을 한다. DET는 Python `websockets` 패키지가 있어야 한다.
 2. 저장소 루트에서 세 번 실행한다:

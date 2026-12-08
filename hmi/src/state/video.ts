@@ -281,7 +281,7 @@ export interface LatencyView {
   noResult: number; // 같은 10초 동안 결과 없이 표시한 프레임 수
 }
 
-/** 최근접 순위 백분위: 오름차순 n개 중 ceil(p/100 × n)번째 */
+/** 최근접 순위 백분위: 오름차순 n개 중 ceil(p/100 × n)번째. 텔레메트리 지연 실측(e2e/telemetryLatency.mjs)도 같은 정의다 */
 export function nearestRank(sorted: readonly number[], p: number): number | null {
   if (sorted.length === 0) return null;
   return sorted[Math.max(1, Math.ceil((p / 100) * sorted.length)) - 1]!;

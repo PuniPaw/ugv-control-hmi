@@ -4,9 +4,9 @@
 |---|---|
 | 문서번호 | UGVC-SDD-001 |
 | 시스템 | AI 표적 탐지 기반 UGV 원격 관제 시스템 (가칭 UGVC) |
-| 버전 | v0.10.12 (초안) |
+| 버전 | v0.10.13 (초안) |
 | 작성일 | 2026-11-11 |
-| 관련 문서 | UGVC-SRS-001 v0.18, UGVC-ICD-001 v0.23, UGVC-STP-001 v0.52, ADR-001, ADR-002, ADR-003, ADR-004 |
+| 관련 문서 | UGVC-SRS-001 v0.18, UGVC-ICD-001 v0.23, UGVC-STP-001 v0.53, ADR-001, ADR-002, ADR-003, ADR-004 |
 
 ## 개정 이력
 
@@ -60,6 +60,7 @@
 | v0.10.10 | 2026-12-08 | 관련 문서 버전 갱신(STP v0.50) |
 | v0.10.11 | 2026-12-08 | 관련 문서 버전 갱신(STP v0.51) |
 | v0.10.12 | 2026-12-08 | 8.9 시험 "화면": 시연 점검 2단계가 텔레메트리 화면 반영 지연(REQ-PERF-001)을 잰다. 상태 패널 차량 섹션의 `data-seq`(`present().vehicle.seq`)는 실측이 화면에 나온 텔레메트리를 알아보는 데 쓴다. 관련 문서 STP v0.52 |
+| v0.10.13 | 2026-12-08 | 관련 문서 버전 갱신(STP v0.53) |
 
 ---
 
@@ -622,7 +623,7 @@ stateDiagram-v2
 | 영상 | `if04/frame.ts`·`state/video.ts` 순수 함수(규칙 1~4와 경계값, capture_ts double 일치, 짝 열쇠 둘 다, 박스 비율, 0.5s 경계, 결과 먼저 도착, 앞 프레임 버림·역행 없음, 기한 지난 것 중 가장 뒤, 상한 32·8과 버림, 디코드 중 2개·디코드 대기 1개, 새 연결 순서, 단조 시계 기한, 지연 창·최근접 순위·10초 경계)와 `HmiController`(IF-03·IF-04 가짜 소켓과 가짜 디코드, 타이머는 건 연결별로 기록: 재접속 1·2·4·5초, 접속·무수신 제한, 디코드 뒤 표시와 지연, 50ms `videoTick`으로 0.5~0.55초 표시, 폐기 수 분리, 이미지 해제(버림·교체·닫힌 연결의 늦은 디코드·`stop`), 디코드가 D = 50·150·201·250·1000ms 걸리는 5초를 사건 순서대로 돌려 진행 중 디코드 2개 이하·영상 수신 중 유지·표시 수, 닫힌 연결의 디코드도 상한에 셈, 동기로 throw하는 디코드, 벽시계 보정에도 기한 유지, 다시 그리기 횟수(실제 Vue watch), 탐지 노드 경고·신규 표적 풀림 1.0~1.25초). 기대값은 ICD 8장 값을 그대로 적는다. 실제 DET와의 시연 점검은 DET 병합 뒤 |
 | 명령 패널 | `state/commands.ts` 순수 함수(확인 없는 기록 불가, 결과 대응, 끊김·재설정 → 결과 미확인과 확인 단계 닫힘, 결과 전 명령은 상한으로 밀리지 않음, 같은 종류 경고, 경로점 입력)와 `HmiController`(가짜 소켓이 받은 텍스트로 송신 여부·req_id 확인: 확인 절차, LOST·GW 끊김·재접속 뒤 link_status 전 차단, 끊김 뒤 10초 동안 재송신 없음, 30초 늦은 결과도 결과 대기 유지, 재설정의 버린 적체에서 잃은 결과는 결과 미확인, 다시 시도는 경고가 붙은 새 명령, 경고한 명령의 결과가 오면 확인 단계 닫힘). 시연 점검은 GW 진단의 `cmd sent` 줄로 실제 송신을 확인한다 |
 | 경고 체계 | `state/alerts.ts` 순수 함수(조건별 등급, 받지 않은 값은 경고 아님, 탐지 노드 링크, class별 신규 표적 1.0초 경계, 수명 규칙 전이 전부, 명령 결과 경고, 순서)와 `HmiController`(LOST 경고가 그 메시지로 낸 화면에 있음, 데이터 지연은 tick 하나 안, GW 끊김 중 마지막 값, 확인 동작). 기대값은 SRS 표에서 옮긴다 |
-| 화면 | `hmi/e2e/smoke.mjs`: 실제 GW·SIM·HMI(vite)와 Playwright로 시연 점검(STP 수준 D). 화면 속성(`data-level`, `data-stale`, `data-heading`)과 개발 서버 훅(`__ugvcTrackPoints`)으로 판정하고, `--clock-skew`로 시계 차가 있는 배치와, 실행 중 시계 +3초 계단 변화 뒤 회복(GW WebSocket 재접속 정확히 1회, `MutationObserver`로 기록한 배너 변화에 "기준선 재설정 중"이 있고 "GW 연결 끊김"이 없음)도 확인. 명령은 SIM(`python3 -m ugvc_sim`)의 ACK로 확인·취소·ACCEPTED, SIM을 `--drop-first`로 다시 띄워 ACK 없는 상태에서 결과 전 GW 재시작 뒤 재송신 없음과 경고가 붙은 새 명령(새 req_id)·TIMEOUT, LOST·GW 끊김 차단을 확인. 경고는 화면 속성(`data-kind`·`data-state`)으로 해제됨·확인·명령 결과 경고를 확인하고, SIM을 멈춰 차량 LOST 경고 지연(STP 3.23)을 잰다. 1단계는 DET 없이(IF-04는 아무도 듣지 않는 포트) 탐지 노드 LOST CAUTION과 영상 패널 `data-status` DISCONNECTED를, 1b단계는 그 포트로 띄운 DET(`python3 -m ugvc_det`, 결정적 스텁)로 영상 수신 중·표시 프레임별 박스 수(스텁 패턴)·신규 표적 ADVISORY 네 클래스·탐지 지연 p50·p95를, 마지막 단계는 DET를 멈춰 탐지 노드 LOST와 영상 연결 끊김·마지막 프레임 흐림을 확인한다. 2단계는 SIM을 `-v`로 띄워 보낸 TELEMETRY의 헤더 timestamp를 읽고, 상태 패널 차량 섹션의 `data-seq`가 바뀐 화면 프레임(`requestAnimationFrame`)까지의 지연(REQ-PERF-001, STP 3.34)을 잰다. 단계 끝마다 IF-03·IF-04 폐기 0을 본다 |
+| 화면 | `hmi/e2e/smoke.mjs`: 실제 GW·SIM·HMI(vite)와 Playwright로 시연 점검(STP 수준 D). 화면 속성(`data-level`, `data-stale`, `data-heading`)과 개발 서버 훅(`__ugvcTrackPoints`)으로 판정하고, `--clock-skew`로 시계 차가 있는 배치와, 실행 중 시계 +3초 계단 변화 뒤 회복(GW WebSocket 재접속 정확히 1회, `MutationObserver`로 기록한 배너 변화에 "기준선 재설정 중"이 있고 "GW 연결 끊김"이 없음)도 확인. 명령은 SIM(`python3 -m ugvc_sim`)의 ACK로 확인·취소·ACCEPTED, SIM을 `--drop-first`로 다시 띄워 ACK 없는 상태에서 결과 전 GW 재시작 뒤 재송신 없음과 경고가 붙은 새 명령(새 req_id)·TIMEOUT, LOST·GW 끊김 차단을 확인. 경고는 화면 속성(`data-kind`·`data-state`)으로 해제됨·확인·명령 결과 경고를 확인하고, SIM을 멈춰 차량 LOST 경고 지연(STP 3.23)을 잰다. 1단계는 DET 없이(IF-04는 아무도 듣지 않는 포트) 탐지 노드 LOST CAUTION과 영상 패널 `data-status` DISCONNECTED를, 1b단계는 그 포트로 띄운 DET(`python3 -m ugvc_det`, 결정적 스텁)로 영상 수신 중·표시 프레임별 박스 수(스텁 패턴)·신규 표적 ADVISORY 네 클래스·탐지 지연 p50·p95를, 마지막 단계는 DET를 멈춰 탐지 노드 LOST와 영상 연결 끊김·마지막 프레임 흐림을 확인한다. 2단계는 SIM을 `-v`로 띄워 보낸 TELEMETRY의 헤더 timestamp를 읽고, 상태 패널 차량 섹션의 `data-seq`가 바뀐 화면 프레임(`requestAnimationFrame`)까지의 지연(REQ-PERF-001, STP 3.34, 짝짓기·판정은 `e2e/telemetryLatency.mjs`)을 잰다. 단계 끝마다 IF-03·IF-04 폐기 0을 본다 |
 
 ## 9. 미정 사항
 

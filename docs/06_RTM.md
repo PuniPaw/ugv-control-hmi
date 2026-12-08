@@ -5,7 +5,7 @@
 | 문서번호 | UGVC-RTM-001 |
 | 시스템 | AI 표적 탐지 기반 UGV 원격 관제 시스템 (가칭 UGVC) |
 | 작성일 | 2026-12-07 |
-| 입력 | UGVC-SRS-001 v0.18, UGVC-STP-001 v0.52, 실제 시험 목록(gtest·pytest·vitest) |
+| 입력 | UGVC-SRS-001 v0.18, UGVC-STP-001 v0.53, 실제 시험 목록(gtest·pytest·vitest) |
 
 > 이 문서는 `tools/rtm.py`가 만든다. 손으로 고치지 않는다. 입력 문서나 시험이 바뀌면 다시 만들고, `tools/rtm.py <ugvc_tests> --check`가 저장된 문서가 낡았는지 본다. 생성 문서라 개정 이력을 따로 두지 않는다(입력 문서의 개정 이력과 Git 이력이 대신한다. 사용자 결정, PR #86 리뷰).
 
@@ -22,9 +22,9 @@
 |---|---|
 | 요구사항 | 39개 (MVP 34, 고도화 5) |
 | 상태 | 범위 밖(고도화) 5, 추적됨 34 |
-| TC | 314개 (U253 I42 D18 R1) |
-| TC가 가리키는 시험 이름 | 373개, 코드에 없는 이름 0개 |
-| 실제 시험 | gtest 147, vitest 119, pytest 270 (도구 자체 시험 포함) |
+| TC | 315개 (U254 I42 D18 R1) |
+| TC가 가리키는 시험 이름 | 374개, 코드에 없는 이름 0개 |
+| 실제 시험 | gtest 147, vitest 120, pytest 270 (도구 자체 시험 포함) |
 | 정합성 점검 (4장) | TC와 다른 REQ ID를 단 시험 0, TC 두 개 이상에 적힌 시험 0, 보조 시험 32 |
 
 ## 3. 요구사항별 추적
@@ -62,7 +62,7 @@
 | [REQ-LOG-001](#req-log-001) | T | MVP | TC-LOG-001-01~09 | U7 I2 | 9 | - | 추적됨 |
 | [REQ-LOG-002](#req-log-002) | D | 고도화 | - | - | 0 | - | 범위 밖(고도화) |
 | [REQ-LOG-003](#req-log-003) | T | MVP | TC-LOG-003-01~03, 05~19 | U12 I6 | 18 | - | 추적됨 |
-| [REQ-PERF-001](#req-perf-001) | T | MVP | TC-PERF-001-01 | D1 | 0 | - | 추적됨 |
+| [REQ-PERF-001](#req-perf-001) | T | MVP | TC-PERF-001-01~02 | U1 D1 | 1 | - | 추적됨 |
 | [REQ-PERF-002](#req-perf-002) | T | MVP | TC-PERF-002-01~02 | U1 D1 | 1 | - | 추적됨 |
 | [REQ-PERF-003](#req-perf-003) | T | 고도화 | - | - | 0 | - | 범위 밖(고도화) |
 | [REQ-SAFE-001](#req-safe-001) | T | MVP | TC-SAFE-001-01~08 | U8 | 9 | 3 | 추적됨 |
@@ -648,7 +648,8 @@
 
 | TC | 수준 | 시험 |
 |---|---|---|
-| TC-PERF-001-01 | D | `hmi/e2e/smoke.mjs` |
+| TC-PERF-001-01 | U | `telemetryLatency.test.ts > REQ_PERF_001 telemetry latency pairs each send with the first shown seq at or after it, counts unshown sends older than the limit, and fails a display stall` |
+| TC-PERF-001-02 | D | `hmi/e2e/smoke.mjs` |
 
 #### REQ-PERF-002
 
