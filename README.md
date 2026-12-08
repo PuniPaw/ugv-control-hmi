@@ -68,10 +68,10 @@ SRS  REQ-COM-003  마지막 유효 패킷 후 0.5s 이상 DEGRADED, 1.0s 이상 
 
 | 항목 | 값 |
 |---|---|
-| 자동 시험 | 535개: GW ctest 147, HMI vitest 119, pytest 269 (codec 34, SIM 79, DET 27, 통합 61 + slow 4, 도구 64) |
+| 자동 시험 | 536개: GW ctest 147, HMI vitest 119, pytest 270 (codec 34, SIM 79, DET 27, 통합 61 + slow 4, 도구 65) |
 | 시연 점검 | 실제 GW·SIM·DET·HMI + headless chromium 13단계, GW·HMI 시계 차 0 / +3s / −5s로 통과 |
 | 정적 분석 | cppcheck 경고 0 (예외는 사유와 함께 기록) |
-| TC가 가리키는 시험 이름 | TC 312개가 가리키는 시험 370개, 코드에 없는 이름 0개 |
+| TC가 가리키는 시험 이름 | TC 314개가 가리키는 시험 373개, 코드에 없는 이름 0개 |
 | 요구사항 추적 | 요구사항 39개 중 추적됨 34, 범위 밖(고도화) 5 ([RTM](docs/06_RTM.md)) |
 | 탐지 결과 표시 지연 | p50 4~7ms, p95 5~9ms, 건너뛴 프레임 0 (스텁 탐지기, 한 PC, 영상 크기 2종, [STR 2장](docs/05_STR.md)) |
 | 텔레메트리 송신 → 화면 반영 지연 | p95 9~18ms, 최대 43ms (기준 p95 100ms, 한 PC, 60초 4회·시연 점검 3회, [STR 3장](docs/05_STR.md)) |

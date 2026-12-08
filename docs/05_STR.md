@@ -6,7 +6,7 @@
 | 시스템 | AI 표적 탐지 기반 UGV 원격 관제 시스템 (가칭 UGVC) |
 | 버전 | v0.3 (초안) |
 | 작성일 | 2026-12-04 |
-| 관련 문서 | UGVC-SRS-001 v0.18, UGVC-ICD-001 v0.23, UGVC-SDD-001 v0.10.11, UGVC-STP-001 v0.51, ADR-004 |
+| 관련 문서 | UGVC-SRS-001 v0.18, UGVC-ICD-001 v0.23, UGVC-SDD-001 v0.10.12, UGVC-STP-001 v0.52, ADR-004 |
 
 ## 개정 이력
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""STP(docs/04_STP.md)의 "테스트" 열에 적힌 이름이 실제로 존재하는지 확인한다 (STP 2.7: TC와 테스트 1:1).
+"""STP(docs/04_STP.md)의 "테스트" 열에 적힌 이름이 실제로 존재하는지 확인한다 (STP 2.7: 시험 하나는 TC 하나에만).
 
 - C++: `Suite.REQ_...` 이름을 gtest 실행 파일의 --gtest_list_tests 출력과 비교
 - Python: `test_REQ_...` 이름을 `pytest --collect-only`가 python/ sim/ detector/ tests/ 에서 모은 실제 시험과 비교
@@ -65,6 +65,7 @@ class StpRefs:
     - 머리에 "테스트" 열이 있는 표의 TC 행은, 테스트 칸의 모든 항목이 시험 이름이나 시연 점검 참조여야 하고
       시험 이름이나 시연 점검 스크립트가 하나 이상 있어야 한다 (옵션만 있으면 오류)
     - TC-로 시작하는 행인데 속한 표에 "테스트" 열이 없으면 그 행을 오류로 낸다
+    - 같은 TC ID가 두 행에 있으면 오류로 낸다 (두 행이 한 TC로 합쳐져 shared 검사를 피하지 않도록)
     - TC 행의 시험 이름마다 그 이름을 적은 TC를 모은다(tc_of) → TC 둘 이상(shared), TC와 다른 REQ ID(mismatched)"""
 
     def __init__(self, text: str):
@@ -73,6 +74,7 @@ class StpRefs:
         self.ts: set[str] = set()
         self.unparsed: list[str] = []
         self.tc_of: dict[str, list[str]] = {}
+        self._tc_rows: set[str] = set()
         lines = text.splitlines()
         test_col: int | None = None
         for i, line in enumerate(lines):
@@ -94,6 +96,9 @@ class StpRefs:
 
     def _check_tc_row(self, cells: list[str], test_col: int | None) -> None:
         tc = cells[0]
+        if tc in self._tc_rows:
+            self.unparsed.append(f"{tc}: TC ID가 두 행에 있음")
+        self._tc_rows.add(tc)
         if test_col is None or test_col >= len(cells):
             self.unparsed.append(f"{tc}: 표에 \"테스트\" 열이 없음")
             return
@@ -233,7 +238,7 @@ def req_ids(test_name: str) -> list[str]:
 
 
 def has_multiple_req_ids(test_name: str) -> bool:
-    """서로 다른 REQ ID가 둘 이상. RTM grep이 한 시험을 두 요구사항에 이어 TC와 시험 1:1이 깨진다 (STP 2.7)"""
+    """서로 다른 REQ ID가 둘 이상. RTM grep이 한 시험을 두 요구사항에 잇는다 (STP 2.7)"""
     return len(req_ids(test_name)) > 1
 
 
