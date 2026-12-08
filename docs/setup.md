@@ -154,6 +154,7 @@ python3 -m websockets ws://127.0.0.1:8080/ws
 | 검사 도구 자체 시험 | `python3 -m pytest tools/tests` | |
 | 통합 시험 | `cd tests && python3 -m pytest` | GW를 subprocess로 띄움(빌드 필요) |
 | STP ↔ 시험 이름 | `python3 tools/check_stp_tests.py gateway/build/ugvc_tests` | 아래 4.1 |
+| 추적표(RTM) 최신 여부 | `python3 tools/rtm.py gateway/build/ugvc_tests --check` | 아래 4.1 |
 | 시연 점검 | 5장 | Playwright |
 
 - DB 로그 시험(`tests/integration/test_db_log.py`)은 임시 PostgreSQL 클러스터를 띄운다. PostgreSQL 서버가 없으면 그 시험만 skip하고 요약 끝에 사유를 출력한다(STP 2.8).
@@ -166,6 +167,14 @@ python3 tools/check_stp_tests.py gateway/build/ugvc_tests
 ```
 
 STP "테스트" 열의 이름이 실제 시험(C++ gtest 목록, `pytest --collect-only`, `vitest list`)에 없거나, 시험 이름의 REQ ID가 형식에 맞지 않거나 SRS에 없으면 실패한다. 시험 이름에 REQ ID는 하나만 단다. 이 규칙이 요구사항 추적표(RTM)를 grep으로 만들 수 있게 하는 전제다. 통합 시험(`tests/`)에도 같은 검사가 들어 있다.
+
+시험이나 SRS·STP를 바꾸면 요구사항 추적표(`docs/06_RTM.md`)와 README "품질 지표"의 시험 수 행을 다시 만든다.
+
+```bash
+python3 tools/rtm.py gateway/build/ugvc_tests
+```
+
+`--check`를 붙이면 파일을 쓰지 않고, 저장된 것이 낡았으면 실패한다. 시험 통과 여부는 RTM이 아니라 시험 결과서(STR)에 적는다.
 
 ### 4.2 정적 분석 (GW)
 

@@ -16,7 +16,7 @@ disable-model-invocation: true
 - PR 브랜치를 체크아웃하고 base(`main`)와의 merge-base를 구한다. 첫 리뷰는 merge-base..HEAD를 본다.
 - **재리뷰(2차 이상)는 직전 조치분만 본다**: 직전 리뷰가 본 커밋..HEAD. 범위 밖 코드의 새 지적은 올리지 않는다(필요하면 이슈 후보로만 적는다).
 - **PR당 리뷰는 최대 3차**다. 이미 3차였다면 리뷰하지 말고 사용자에게 알린다(PR 분할 또는 사용자 판단).
-- 기준 시험을 한 번 돌려 상태를 확인한다: ctest(GW), vitest, HMI 빌드, `tools/check_stp_tests.py`, pytest(python·sim·통합), smoke(`hmi/e2e/smoke.mjs`). 이미 빨간 시험은 지적 1번으로 기록한다.
+- 기준 시험을 한 번 돌려 상태를 확인한다: ctest(GW), vitest, HMI 빌드, `tools/check_stp_tests.py`, `tools/rtm.py <ugvc_tests 실행 파일> --check`(RTM·README 시험 수가 낡지 않았는가), pytest(python·sim·통합), smoke(`hmi/e2e/smoke.mjs`). 이미 빨간 시험은 지적 1번으로 기록한다.
 
 완료 기준: 변경 범위, 관련 REQ ID, 기준 시험 결과를 한 줄씩 말할 수 있다.
 

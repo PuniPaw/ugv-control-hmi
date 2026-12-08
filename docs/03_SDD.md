@@ -4,9 +4,9 @@
 |---|---|
 | 문서번호 | UGVC-SDD-001 |
 | 시스템 | AI 표적 탐지 기반 UGV 원격 관제 시스템 (가칭 UGVC) |
-| 버전 | v0.10.7 (초안) |
+| 버전 | v0.10.9 (초안) |
 | 작성일 | 2026-11-11 |
-| 관련 문서 | UGVC-SRS-001 v0.18, UGVC-ICD-001 v0.23, UGVC-STP-001 v0.47, ADR-001, ADR-002, ADR-003, ADR-004 |
+| 관련 문서 | UGVC-SRS-001 v0.18, UGVC-ICD-001 v0.23, UGVC-STP-001 v0.49, ADR-001, ADR-002, ADR-003, ADR-004 |
 
 ## 개정 이력
 
@@ -55,6 +55,8 @@
 | v0.10.5 | 2026-12-02 | 10.5 PR #74 2차 리뷰 반영: 늦음 상한의 한계를 사실대로(HMI가 메시지를 늦게 비우면, 예: 브라우저 `onmessage`가 메인 스레드를 막으면 HMI 쪽에 옛 프레임이 쌓이고 ping이 밀려 끊김. 실제 Chromium 측정 인용, HMI 쪽 요구는 이슈 #79), 다른 PC의 HMI는 프레임마다 RTT·지연 ACK가 더해짐, 닫힌 소켓은 커널 큐를 보지 않음, 종료로 끊은 핸드셰이크 중 연결의 사유는 `server shutdown`, 두 번째 신호는 종료 코드 128 + 신호, 송신 대기도 주입한 대기 함수 |
 | v0.10.6 | 2026-12-02 | 8.9 시험 "화면": 시연 점검이 DET(`python3 -m ugvc_det`)도 띄운다. 1단계는 DET 없이, 1b단계에 그 IF-04 포트로 DET를 띄워 영상·박스(스텁 패턴)·신규 표적·탐지 지연을, 마지막 단계에 DET를 멈춰 탐지 노드 LOST와 영상 연결 끊김을 확인(STP v0.45) |
 | v0.10.7 | 2026-12-04 | 10.5 한계 두 항목을 실측으로 갱신: HMI가 메시지를 늦게 비우는 경우는 ICD 8.1(v0.23) HMI 의무와 TC-HMI-008-16(이슈 #79), 지연 ACK는 별도 네트워크 네임스페이스 실측(STR 2장, 건너뜀 0)과 남은 원격 배치(이슈 #82). 9장 TBD-01은 탐지 모델 적용 후 |
+| v0.10.8 | 2026-12-07 | 7장에 RTM 생성 `tools/rtm.py`(SRS 표·STP TC 표·실제 시험 목록 → `docs/06_RTM.md`와 README 시험 수 행, `--check`) |
+| v0.10.9 | 2026-12-08 | PR #86 1차 리뷰 반영: 관련 문서 버전 갱신(STP v0.49) |
 
 ---
 
@@ -350,6 +352,7 @@ stateDiagram-v2
 | GW가 IF-03 JSON을 stdout에도 출력 | WebSocket 없이 통합 시험(pytest가 subprocess로 GW 실행) |
 | DB 행 변환은 순수 함수, `DbSink`는 `IDbSession`만 앎, `ReconnectSchedule`에 시계 주입 | DB 없이 저장 내용·버림 계수·재접속을 단위 시험. 실제 PostgreSQL은 통합 시험에서 임시 클러스터로 (5.1) |
 | `tools/check_stp_tests.py` | STP의 테스트 이름이 실제 테스트(C++·Python·HMI vitest)와 어긋나면 실패 (RTM grep의 전제) |
+| `tools/rtm.py` | 같은 수집으로 요구사항 → TC → 시험 추적표(`docs/06_RTM.md`)와 README 시험 수를 만든다. TC 없는 요구사항과 시험 이름·TC 표가 어긋나는 곳을 표에 드러낸다 |
 | HMI: 소켓·타이머 주입, 순수 `apply`/`freshness`/`view`/`trackSync` | 재접속 간격, 신선도 경계, 시계 차, 표시 정책을 브라우저 없이 시험 (8.8) |
 
 ## 8. HMI 구조
