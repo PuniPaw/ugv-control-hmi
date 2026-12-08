@@ -78,9 +78,9 @@ def test_consistency_findings():
     findings = doc.split("## 4. 정합성 점검")[1]
     assert "- TC-HMI-006-03: `Codec.REQ_QUAL_001_vectors` (REQ-QUAL-001)" in findings  # TC와 다른 REQ ID
     assert "`view.test.ts > REQ_HMI_006 banner state`: TC-HMI-006-01, TC-HMI-006-02" in findings  # TC 두 개
-    assert "- REQ-HMI-006: `test_REQ_HMI_006_outside`" in findings  # STP 밖
+    assert "- REQ-HMI-006: `test_REQ_HMI_006_outside`" in findings  # 보조 시험
     assert "plain_test" not in doc
-    assert "- REQ-COM-001:" not in findings  # STP 밖 시험이 없는 요구사항은 적지 않는다
+    assert "- REQ-COM-001:" not in findings  # 보조 시험이 없는 요구사항은 적지 않는다
 
 
 def test_tc_for_requirement_missing_from_srs_is_a_tool_error():

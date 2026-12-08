@@ -7,7 +7,8 @@
 - 실제 시험 목록: gtest 실행 파일, pytest --collect-only, vitest list (check_stp_tests.py와 같은 수집)
 
 시험 이름의 REQ ID는 STP를 거치지 않고 요구사항에 닿는 두 번째 길이다(STP 2.7). 두 길이 어긋나는 곳
-(TC와 다른 REQ ID를 단 시험, TC 두 개에 적힌 시험, STP에 없는 REQ 시험)은 4장에 모은다.
+(TC와 다른 REQ ID를 단 시험, TC 두 개에 적힌 시험)과 TC에 없는 REQ 시험(보조 시험)은 4장에 모은다.
+앞의 둘은 check_stp_tests.py가 실패로 막으므로 정상이면 "없음"이다.
 커밋 메시지는 읽지 않는다: 추적표가 커밋마다 바뀌면 그 추적표를 담은 커밋이 다시 추적표를 바꾼다.
 
 사용:
@@ -200,11 +201,11 @@ def build(reqs: list[Requirement], tcs: list[Tc], code: Collected) -> tuple[str,
     w(f"| TC가 가리키는 시험 이름 | {len(stp_names)}개, 코드에 없는 이름 {len(missing)}개 |")
     w(f"| 실제 시험 | gtest {code.gtest}, vitest {code.vitest}, pytest {py_total} (도구 자체 시험 포함) |")
     w(f"| 정합성 점검 (4장) | TC와 다른 REQ ID를 단 시험 {len(mismatch)}, TC 두 개 이상에 적힌 시험 {len(shared)}, "
-      f"STP 밖 REQ 시험 {sum(len(v) for v in outside.values())} |")
+      f"보조 시험 {sum(len(v) for v in outside.values())} |")
     w("")
 
     w("## 3. 요구사항별 추적\n")
-    w("| 요구사항 | 검증 | 단계 | TC | 수준 | 시험 | STP 밖 시험 | 상태 |\n|---|---|---|---|---|---|---|---|")
+    w("| 요구사항 | 검증 | 단계 | TC | 수준 | 시험 | 보조 시험 | 상태 |\n|---|---|---|---|---|---|---|---|")
     for r in reqs:
         rt = by_req[r.id]
         n_tests = len({t for tc in rt for t in tc.tests})
@@ -230,13 +231,15 @@ def build(reqs: list[Requirement], tcs: list[Tc], code: Collected) -> tuple[str,
 
     w("## 4. 정합성 점검\n")
     w("STP 2.7은 시험 하나를 요구사항 하나의 증거로 본다. 시험 이름의 REQ ID와 TC 표가 가리키는 요구사항이 같고, "
-      "시험 하나가 TC 하나에만 적혀야 두 길이 같은 표를 낸다. 아래는 그렇지 않은 곳이다(이슈 #52).\n")
+      "시험 하나가 TC 하나에만 적혀야 두 길이 같은 표를 낸다. 4.1·4.2는 이 규칙을 어긴 곳이며 "
+      "`check_stp_tests.py`가 실패로 막는다.\n")
     w("### 4.1 TC와 다른 REQ ID를 단 시험\n")
     w("\n".join(f"- {tc}: `{cell(t)}` ({', '.join(ids) or 'REQ ID 없음'})" for tc, t, ids in mismatch) or "없음")
     w("\n### 4.2 TC 두 개 이상에 적힌 시험\n")
     w("\n".join(f"- `{cell(t)}`: {', '.join(ids)}" for t, ids in sorted(shared.items())) or "없음")
-    w("\n### 4.3 STP에 없는 REQ 시험\n")
-    w("이름에 REQ ID가 있지만 STP TC 표에 없는 시험이다. 요구사항 쪽에서는 이름으로 이어지지만 TC로는 이어지지 않는다.\n")
+    w("\n### 4.3 보조 시험\n")
+    w("이름에 REQ ID가 있지만 TC에 적지 않은 시험이다(STP 2.7). 합격 기준보다 좁은 세부(다른 층의 필드 형식, "
+      "경계, 리뷰 결함의 회귀)를 보며, 기준 시험으로 매번 돌고 이름으로 요구사항에 이어진다.\n")
     if outside:
         for rid in sorted(outside):
             w(f"- {rid}: " + ", ".join(f"`{cell(t)}`" for t in outside[rid]))

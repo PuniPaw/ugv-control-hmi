@@ -68,10 +68,10 @@ SRS  REQ-COM-003  마지막 유효 패킷 후 0.5s 이상 DEGRADED, 1.0s 이상 
 
 | 항목 | 값 |
 |---|---|
-| 자동 시험 | 530개: GW ctest 147, HMI vitest 119, pytest 264 (codec 34, SIM 79, DET 27, 통합 65, 도구 59) |
+| 자동 시험 | 532개: GW ctest 147, HMI vitest 119, pytest 266 (codec 34, SIM 79, DET 27, 통합 65, 도구 61) |
 | 시연 점검 | 실제 GW·SIM·DET·HMI + headless chromium 13단계, GW·HMI 시계 차 0 / +3s / −5s로 통과 |
 | 정적 분석 | cppcheck 경고 0 (예외는 사유와 함께 기록) |
-| STP ↔ 시험 이름 | TC 309개가 가리키는 시험 348개, 코드에 없는 이름 0개 |
+| STP ↔ 시험 이름 | TC 311개가 가리키는 시험 370개, 코드에 없는 이름 0개 |
 | 요구사항 추적 | 요구사항 39개 중 추적됨 33, MVP인데 TC 없음 1, 고도화 5 ([RTM](docs/06_RTM.md)) |
 | 탐지 결과 표시 지연 | p50 4~7ms, p95 5~9ms, 건너뛴 프레임 0 (스텁 탐지기, 한 PC, 영상 크기 2종, [STR 2장](docs/05_STR.md)) |
 

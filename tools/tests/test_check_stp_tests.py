@@ -129,3 +129,26 @@ def test_stp_table_is_parsed_by_header_column():
         'TC-B-001-01: 표에 "테스트" 열이 없음',
         "TC-C-001-03: 테스트 칸에 시험 이름이나 시연 점검 참조가 없음",
     ]
+
+
+SHARED_SAMPLE = """\
+| TC ID | 수준 | 내용 | 테스트 |
+|---|---|---|---|
+| TC-HMI-006-01 | U | a | `view.test.ts > REQ_HMI_006 banner`, `Suite.REQ_HMI_006_x` |
+| TC-HMI-006-02 | U | b | `view.test.ts > REQ_HMI_006 banner` |
+| TC-HMI-006-03 | U | c | `Suite.REQ_HMI_006_x`, `Suite.REQ_HMI_006_x` |
+| TC-CMD-002-07 | U | d | `Codec.REQ_QUAL_001_command`, `Codec.REQ_CMD_002_names` |
+| TC-CMD-002-08 | D | e | `hmi/e2e/smoke.mjs` |
+"""
+
+
+def test_test_listed_in_two_tcs_is_shared():
+    r = c.StpRefs(SHARED_SAMPLE)
+    assert r.shared() == {  # 같은 행에 두 번 적은 것은 TC 하나로 본다
+        "Suite.REQ_HMI_006_x": ["TC-HMI-006-01", "TC-HMI-006-03"],
+        "view.test.ts > REQ_HMI_006 banner": ["TC-HMI-006-01", "TC-HMI-006-02"],
+    }
+
+
+def test_test_whose_req_id_differs_from_its_tc_is_mismatched():
+    assert c.StpRefs(SHARED_SAMPLE).mismatched() == [("TC-CMD-002-07", "Codec.REQ_QUAL_001_command")]

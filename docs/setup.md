@@ -166,7 +166,7 @@ python3 -m websockets ws://127.0.0.1:8080/ws
 python3 tools/check_stp_tests.py gateway/build/ugvc_tests
 ```
 
-STP "테스트" 열의 이름이 실제 시험(C++ gtest 목록, `pytest --collect-only`, `vitest list`)에 없거나, 시험 이름의 REQ ID가 형식에 맞지 않거나 SRS에 없으면 실패한다. 시험 이름에 REQ ID는 하나만 단다. 이 규칙이 요구사항 추적표(RTM)를 grep으로 만들 수 있게 하는 전제다. 통합 시험(`tests/`)에도 같은 검사가 들어 있다.
+STP "테스트" 열의 이름이 실제 시험(C++ gtest 목록, `pytest --collect-only`, `vitest list`)에 없거나, 시험 이름의 REQ ID가 형식에 맞지 않거나 SRS에 없으면 실패한다. 시험 이름에 REQ ID는 하나만 단다. 시험이 TC 둘 이상에 적히거나 이름의 REQ ID가 그 TC의 요구사항과 달라도 실패한다. 이 규칙이 요구사항 추적표(RTM)를 grep으로 만들 수 있게 하는 전제다. 통합 시험(`tests/`)에도 같은 검사가 들어 있다.
 
 시험이나 SRS·STP를 바꾸면 요구사항 추적표(`docs/06_RTM.md`)와 README "품질 지표"의 시험 수 행을 다시 만든다.
 
