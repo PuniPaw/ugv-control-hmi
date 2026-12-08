@@ -176,14 +176,6 @@ python3 tools/rtm.py gateway/build/ugvc_tests
 
 `--check`를 붙이면 파일을 쓰지 않고, 저장된 것이 낡았으면 실패한다. 시험 통과 여부는 RTM이 아니라 시험 결과서(STR)에 적는다.
 
-시험이나 SRS·STP를 바꾸면 요구사항 추적표(`docs/06_RTM.md`)와 README "품질 지표"의 시험 수 행을 다시 만든다.
-
-```bash
-python3 tools/rtm.py gateway/build/ugvc_tests
-```
-
-`--check`를 붙이면 파일을 쓰지 않고, 저장된 것이 낡았으면 실패한다. 시험 통과 여부는 RTM이 아니라 시험 결과서(STR)에 적는다.
-
 ### 4.2 정적 분석 (GW)
 
 ```bash
