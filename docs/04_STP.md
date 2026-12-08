@@ -4,9 +4,9 @@
 |---|---|
 | 문서번호 | UGVC-STP-001 |
 | 시스템 | AI 표적 탐지 기반 UGV 원격 관제 시스템 (가칭 UGVC) |
-| 버전 | v0.49 (초안) |
+| 버전 | v0.50 (초안) |
 | 작성일 | 2026-11-10 |
-| 관련 문서 | UGVC-SRS-001 v0.18, UGVC-ICD-001 v0.23, UGVC-SDD-001 v0.10.7, ADR-001, ADR-002, ADR-004 |
+| 관련 문서 | UGVC-SRS-001 v0.18, UGVC-ICD-001 v0.23, UGVC-SDD-001 v0.10.10, ADR-001, ADR-002, ADR-004 |
 
 ## 개정 이력
 
@@ -60,7 +60,8 @@
 | v0.46 | 2026-12-04 | PR #81 1차 리뷰 반영: TC-PERF-002-02에 결과 없이 표시한 수 판정(0 이상 정수, 표본 수 미만) 추가. 관련 문서 SDD v0.10.6 |
 | v0.47 | 2026-12-04 | 지연 실측과 IF-04 HMI 의무(ICD v0.23, 이슈 #79): TC-HMI-008-16(D, 실제 Chromium에서 IF-04 `onmessage` 처리 최대 10ms 미만) 추가. 3.31에 실측 도구, 4장에 "탐지 지연 실측" 절차(`hmi/e2e/latency.mjs`, 한 PC·별도 네트워크 네임스페이스 × 스텁·카메라 크기 프레임). 실측값은 STR 2장. 관련 문서 SRS v0.18 |
 | v0.48 | 2026-12-07 | RTM 생성 스크립트 `tools/rtm.py`(이슈 #33은 커밋을 읽지 않는 것으로): 2.6에 RTM 입력(SRS 표·TC 표·실제 시험 목록)과 `--check`, STR과 분리. 2.7의 "앞으로 만들 RTM 생성 스크립트" 문장을 실제 연결 규칙(TC ID)과 어긋남 기록(RTM 4장)으로 바꿈. TC-QUAL-001-01 스크립트 경로를 `tools/rtm.py`로 |
-| v0.49 | 2026-12-08 | RTM 4장 정합성 지적 정리(이슈 #52): 2.7 "TC와 시험 1:1"을 "시험 하나는 TC 하나에만"으로 바꾸고 TC 둘 이상에 적힌 시험·TC와 다른 REQ ID를 `check_stp_tests.py`가 실패로, TC에 없는 REQ 시험은 보조 시험으로 정의. TC-HMI-006-14를 TC-HMI-006-07에 합쳐 삭제, TC-HMI-006-15의 배너 기대를 TC-HMI-006-09로, TC-CMD-001-04의 `commands.test.ts` 시험은 TC-CMD-001-05에만. TC-QUAL-001-02~04(U, 헤더·DETECTION·ACK·COMMAND 공용 벡터) 추가, TC-CMD-002-07의 COMMAND 벡터 시험을 TC-QUAL-001-04로 옮김. TC-COM-001-01·02·04, TC-COM-002-02에 같은 내용의 Python(·C++ 디코더) 시험 추가 |
+| v0.49 | 2026-12-08 | PR #86 1차 리뷰 반영: TC-QUAL-001-01 절차를 실제 확인 방법(체크리스트 항목별 TC를 보고 RTM에서 그 TC의 시험을 확인)으로. RTM은 체크리스트를 출력하지 않으며, 시험 이름도 시연 점검도 없이 스크립트만 가리키는 TC는 "시험 없음"으로 낸다(2.6). 관련 문서 버전 갱신 |
+| v0.50 | 2026-12-08 | RTM 4장 정합성 지적 정리(이슈 #52): 2.7 "TC와 시험 1:1"을 "시험 하나는 TC 하나에만"으로 바꾸고 TC 둘 이상에 적힌 시험·TC와 다른 REQ ID를 `check_stp_tests.py`가 실패로, TC에 없는 REQ 시험은 보조 시험으로 정의. TC-HMI-006-14를 TC-HMI-006-07에 합쳐 삭제, TC-HMI-006-15의 배너 기대를 TC-HMI-006-09로, TC-CMD-001-04의 `commands.test.ts` 시험은 TC-CMD-001-05에만. TC-QUAL-001-02~04(U, 헤더·DETECTION·ACK·COMMAND 공용 벡터) 추가, TC-CMD-002-07의 COMMAND 벡터 시험을 TC-QUAL-001-04로 옮김. TC-COM-001-01·02·04, TC-COM-002-02에 같은 내용의 Python(·C++ 디코더) 시험 추가 |
 
 ---
 
@@ -123,7 +124,7 @@ GW의 이벤트는 콜백이 아니라 반환값이다. 링크 전이는 `Gatewa
 ### 2.6 결과 기록
 - GoogleTest: `--gtest_output=xml`, pytest: `--junitxml` → JUnit XML
 - STR(05)은 이 XML과 3장의 TC 표를 합쳐 만든다.
-- RTM(06)은 SRS 요구사항 표, 3장의 TC 표, 실제 시험 목록(gtest·pytest·vitest)으로 `tools/rtm.py`가 만든다. TC는 TC ID의 요구사항 번호로 요구사항에 잇는다. 통과 여부는 RTM이 아니라 STR이 기록한다. `tools/rtm.py <ugvc_tests> --check`는 저장된 RTM과 README 시험 수 행이 낡았으면 실패한다
+- RTM(06)은 SRS 요구사항 표, 3장의 TC 표, 실제 시험 목록(gtest·pytest·vitest)으로 `tools/rtm.py`가 만든다. TC는 TC ID의 요구사항 번호로 요구사항에 잇는다. 통과 여부는 RTM이 아니라 STR이 기록한다. TC가 시험 이름도 시연 점검 참조도 없이 검사 스크립트만 가리키면 RTM은 그 요구사항을 "시험 없음"으로 낸다. `tools/rtm.py <ugvc_tests> --check`는 저장된 RTM과 README 시험 수 행이 낡았으면 실패한다
 
 ### 2.7 이름 규칙
 - TC ID: `TC-<영역>-<요구사항 번호>-<순번>` (예: `TC-COM-003-02`)
@@ -267,7 +268,7 @@ GW의 이벤트는 콜백이 아니라 반환값이다. 링크 전이는 `Gatewa
 
 | TC ID | 수준 | 내용 | 합격 기준 | 테스트 |
 |---|---|---|---|---|
-| TC-QUAL-001-01 | R | RTM 스크립트 출력으로 체크리스트 확인: ICD 9장 규칙 ①~⑨, 6장 메시지 5종(인코딩·디코딩) | 각 항목에 대응하는 U 수준 TC가 1개 이상 있고 모두 통과 | (스크립트 `tools/rtm.py`) |
+| TC-QUAL-001-01 | R | 아래 체크리스트의 각 항목에 대응하는 TC가 있는지 확인하고, 그 TC의 시험이 코드에 있는지 RTM(`tools/rtm.py`로 생성)의 해당 요구사항 행에서 확인 | 각 항목에 대응하는 U 수준 TC가 1개 이상 있고 모두 통과(통과는 STR) | (스크립트 `tools/rtm.py`) |
 | TC-QUAL-001-02 | U | 헤더·big-endian: 바이트 읽기·쓰기 순서, 음수 i32 왕복, 헤더 인코딩·디코딩을 공용 벡터와 비교(C++·Python), 헤더 왕복 | 벡터와 바이트 단위 일치, 왕복 값 일치 | `Bytes.REQ_QUAL_001_read_is_big_endian`, `Bytes.REQ_QUAL_001_write_is_big_endian`, `Bytes.REQ_QUAL_001_i32_negative_roundtrip`, `Frame.REQ_QUAL_001_encode_matches_vectors`, `Frame.REQ_QUAL_001_decode_header_matches_vectors`, `Frame.REQ_QUAL_001_header_roundtrip`, `test_REQ_QUAL_001_encode_matches_vectors`, `test_REQ_QUAL_001_decode_header_matches_vectors` |
 | TC-QUAL-001-03 | U | DETECTION·ACK 인코딩·디코딩을 공용 벡터와 비교(C++·Python), DETECTION 길이가 count와 다름, ACK 길이 틀림 | 벡터와 바이트 단위 일치, 길이가 틀리면 디코드 결과 없음 | `Codec.REQ_QUAL_001_detection_matches_vectors`, `Codec.REQ_QUAL_001_ack_matches_vectors`, `test_REQ_QUAL_001_detection_matches_vector`, `test_REQ_QUAL_001_detection_length_must_match_count`, `test_REQ_QUAL_001_ack_matches_vector`, `test_REQ_QUAL_001_wrong_length_returns_none` |
 | TC-QUAL-001-04 | U | COMMAND 인코딩을 공용 벡터와 비교(GW C++, Python codec), SIM 수신부가 같은 벡터를 해석, WAYPOINT 필드 | 벡터와 바이트 단위 일치, 해석한 필드가 벡터 값과 같음 | `Codec.REQ_QUAL_001_command_matches_vectors`, `test_REQ_QUAL_001_command_matches_vector`, `test_REQ_QUAL_001_parses_command_vectors`, `test_REQ_QUAL_001_waypoint_fields` |

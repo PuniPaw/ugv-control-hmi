@@ -164,10 +164,10 @@ def gtest_names(binary: str) -> set[str]:
 PYTEST_DIRS = ("python", "sim", "detector", "tests")  # 제품 시험. 도구 자체 시험 tools/tests는 STP 대상이 아니다
 
 
-def pytest_nodeids(dirs: tuple[str, ...] = PYTEST_DIRS) -> list[str]:
+def pytest_nodeids(dirs: tuple[str, ...] = PYTEST_DIRS, markexpr: str | None = None) -> list[str]:
     """pytest가 수집한 시험 nodeid (매개변수마다 하나). rootdir를 고정해 nodeid가 저장소 기준 경로로 시작하게 한다"""
     env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(ROOT / "python"), str(ROOT / "sim"), str(ROOT / "detector")])}
-    out = run_list([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "--rootdir", str(ROOT), *dirs],
+    out = run_list([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "--rootdir", str(ROOT), *(["-m", markexpr] if markexpr else []), *dirs],
                    ROOT, "pytest 설치 확인 (pip install pytest websockets)", env)
     ids = [line for line in out.splitlines() if "::" in line]
     if not ids:
