@@ -70,7 +70,19 @@ def test_stp_name_missing_from_code_marks_requirement():
     doc, readme = rtm.build(REQS, rtm.parse_tcs(STP), code(*ALL[1:]))
     assert "`Codec.REQ_COM_001_decode` (코드에 없음)" in doc
     assert "| **시험 없음** |" in doc
-    assert readme["STP ↔ 시험 이름"].endswith("코드에 없는 이름 1개")
+    assert readme["TC가 가리키는 시험 이름"].endswith("코드에 없는 이름 1개")
+    assert readme["요구사항 추적"].startswith("요구사항 4개 중 추적됨 1, 시험 없음 1, TC 없음 1, 범위 밖(고도화) 1")
+
+
+def test_tc_pointing_only_at_a_check_script_is_not_evidence():
+    stp = STP + "| TC-PERF-001-01 | R | a | b | (스크립트 `tools/rtm.py`) |\n"
+    doc, _ = rtm.build(REQS, rtm.parse_tcs(stp), code(*ALL))
+    assert "| [REQ-PERF-001](#req-perf-001) | T | MVP | TC-PERF-001-01 | R1 | 0 | - | **시험 없음** |" in doc
+
+
+def test_short_tc_row_is_a_tool_error():
+    with pytest.raises(rtm.ToolError):
+        rtm.parse_tcs(STP + "| TC-COM-001-09 | U |\n")
 
 
 def test_consistency_findings():
@@ -91,23 +103,30 @@ def test_tc_for_requirement_missing_from_srs_is_a_tool_error():
 README = """\
 # x
 
-## 품질 지표 (2026-12-07 기준)
+## 품질 지표
 
 | 항목 | 값 |
 |---|---|
 | 자동 시험 | 1개 |
-| STP ↔ 시험 이름 | 옛 값 |
 | 정적 분석 | 손으로 쓴 값 |
 
 ## 다음
+
+| 항목 | 값 |
+|---|---|
+| 요구사항 추적 | 다른 절의 같은 머리 행 |
 """
 
 
-def test_readme_rows_are_replaced_in_place_and_new_rows_follow_stp_row():
-    out = rtm.update_readme(README, {"자동 시험": "2개", "STP ↔ 시험 이름": "새 값", "요구사항 추적": "39개"})
-    assert out.splitlines()[6:10] == ["| 자동 시험 | 2개 |", "| STP ↔ 시험 이름 | 새 값 |",
-                                      "| 요구사항 추적 | 39개 |", "| 정적 분석 | 손으로 쓴 값 |"]
-    assert rtm.update_readme(out, {"요구사항 추적": "39개"}) == out  # 다시 돌려도 같다
+def test_readme_rows_are_replaced_in_place():
+    out = rtm.update_readme(README, {"자동 시험": "2개"})
+    assert out.splitlines()[6:8] == ["| 자동 시험 | 2개 |", "| 정적 분석 | 손으로 쓴 값 |"]
+    assert rtm.update_readme(out, {"자동 시험": "2개"}) == out  # 다시 돌려도 같다
+
+
+def test_readme_row_missing_from_quality_section_is_a_tool_error_even_if_a_later_section_has_it():
+    with pytest.raises(rtm.ToolError):
+        rtm.update_readme(README, {"요구사항 추적": "39개"})
 
 
 def test_readme_without_quality_section_is_a_tool_error():

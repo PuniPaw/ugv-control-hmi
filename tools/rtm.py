@@ -59,6 +59,7 @@ class Collected:
     gtest: int
     vitest: int
     pytest_by_dir: dict[str, int] = field(default_factory=dict)
+    slow: int = 0  # pytest_by_dir["tests"] 중 기본 실행에서 빠지는 slow 시험
 
 
 def doc_version(path: Path) -> str:
@@ -98,6 +99,8 @@ def parse_tcs(text: str) -> list[Tc]:
             continue
         if test_col is None or level_col is None:
             raise ToolError(f"{cells[0]}: 표에 \"테스트\"나 \"수준\" 열이 없음")
+        if max(test_col, level_col) >= len(cells):
+            raise ToolError(f"{cells[0]}: 칸 수가 머리 행보다 적음")
         refs = re.findall(r"`([^`]+)`", cells[test_col])
         tests = [k[1] for r in refs if (k := StpRefs._kind(r))]
         demo = [r for r in refs if r in stp_check.NON_TEST_REFS]
@@ -113,8 +116,10 @@ def collect(gtest_binary: str) -> Collected:
     vitest = stp_check.vitest_names()
     nodeids = stp_check.pytest_nodeids((*stp_check.PYTEST_DIRS, "tools"))
     by_dir = Counter(i.split("/")[0] for i in nodeids)
+    # 루트에서 한꺼번에 수집하면 tests/pyproject.toml의 기본 제외(-m "not slow")가 적용되지 않는다 → slow는 따로 센다
+    slow = len(stp_check.pytest_nodeids(("tests",), "slow"))
     product = {i.split("::")[-1].split("[")[0] for i in nodeids if i.split("/")[0] in stp_check.PYTEST_DIRS}
-    return Collected(gtest | vitest | product, len(gtest), len(vitest), {d: by_dir[d] for d in PYTEST_GROUPS})
+    return Collected(gtest | vitest | product, len(gtest), len(vitest), {d: by_dir[d] for d in PYTEST_GROUPS}, slow)
 
 
 def tc_ranges(ids: list[str]) -> str:
@@ -134,10 +139,15 @@ def level_mix(tcs: list[Tc]) -> str:
     return " ".join(f"{lv}{c[lv]}" for lv in LEVELS if c[lv])
 
 
+STATUS_ORDER = ("추적됨", "**시험 없음**", "**TC 없음**", "범위 밖(고도화)")
+SMOKE = "hmi/e2e/smoke.mjs"  # 시연 점검(D)은 시험 이름 대신 이 참조가 증거다
+
+
 def status(req: Requirement, tcs: list[Tc], missing: set[str]) -> str:
+    """시험 없음: STP 이름이 코드에 없거나, 어느 TC에도 시험 이름·시연 점검 참조가 없음(검사 스크립트 참조만 있는 R 등)"""
     if not tcs:
         return "범위 밖(고도화)" if req.stage == "고도화" else "**TC 없음**"
-    if any(t in missing for tc in tcs for t in tc.tests):
+    if any(t in missing for tc in tcs for t in tc.tests) or not any(tc.tests or SMOKE in tc.demo for tc in tcs):
         return "**시험 없음**"
     return "추적됨"
 
@@ -185,9 +195,10 @@ def build(reqs: list[Requirement], tcs: list[Tc], code: Collected) -> tuple[str,
       "생성 문서라 개정 이력을 따로 두지 않는다(입력 문서의 개정 이력과 Git 이력이 대신한다).\n")
     w("## 1. 읽는 법\n")
     w("- 요구사항(SRS 3장) → TC(STP 3장, TC ID의 요구사항 번호로 연결) → 시험(TC 표 \"테스트\" 열의 이름)으로 잇는다.")
-    w("- 시험 이름은 실제 시험 목록과 대조했다. STP에 있는데 코드에 없으면 \"시험 없음\"이다.")
+    w("- 시험 이름은 실제 시험 목록과 대조했다. STP에 있는데 코드에 없거나, TC가 시험 이름도 시연 점검 참조도 없이 "
+      "검사 스크립트만 가리키면 \"시험 없음\"이다.")
     w("- 수준: U 단위, I 통합, D 시연 점검(`hmi/e2e/smoke.mjs`), R 검사 (STP 2.1).")
-    w("- 상태: 추적됨 = TC가 있고 그 시험이 모두 코드에 있음, TC 없음 = MVP 요구사항인데 TC가 없음, "
+    w("- 상태: 추적됨 = TC가 있고 그 시험이 모두 코드에 있으며 시험이나 시연 점검이 하나 이상 있음, TC 없음 = MVP 요구사항인데 TC가 없음, "
       "범위 밖 = 고도화 단계라 아직 TC가 없음. 시험 통과 여부는 STR(05)이 기록한다.\n")
 
     w("## 2. 요약\n")
@@ -244,40 +255,38 @@ def build(reqs: list[Requirement], tcs: list[Tc], code: Collected) -> tuple[str,
         w("없음")
     w("")
 
-    groups = ", ".join(f"{label} {code.pytest_by_dir[d]}" for d, label in PYTEST_GROUPS.items())
+    groups = ", ".join(f"{label} {code.pytest_by_dir[d] - (code.slow if d == 'tests' else 0)}"
+                       + (f" + slow {code.slow}" if d == "tests" and code.slow else "") for d, label in PYTEST_GROUPS.items())
     readme = {
         "자동 시험": f"{code.gtest + code.vitest + py_total}개: GW ctest {code.gtest}, HMI vitest {code.vitest}, "
                    f"pytest {py_total} ({groups})",
-        "STP ↔ 시험 이름": f"TC {len(tcs)}개가 가리키는 시험 {len(stp_names)}개, 코드에 없는 이름 {len(missing)}개",
-        "요구사항 추적": f"요구사항 {len(reqs)}개 중 추적됨 {sc['추적됨']}, MVP인데 TC 없음 {sc['**TC 없음**']}, "
-                    f"고도화 {sc['범위 밖(고도화)']} ([RTM](docs/06_RTM.md))",
+        "TC가 가리키는 시험 이름": f"TC {len(tcs)}개가 가리키는 시험 {len(stp_names)}개, 코드에 없는 이름 {len(missing)}개",
+        "요구사항 추적": f"요구사항 {len(reqs)}개 중 "
+                    + ", ".join(f"{k.strip('*')} {sc[k]}" for k in STATUS_ORDER if sc[k])
+                    + " ([RTM](docs/06_RTM.md))",
     }
     return "\n".join(o), readme
 
 
 def update_readme(text: str, rows: dict[str, str]) -> str:
-    """품질 지표 표에서 rows의 항목 행만 바꾼다. 없는 항목은 "STP ↔ 시험 이름" 행 뒤에 넣는다"""
+    """"## 품질 지표" 절 안(다음 "## " 앞까지)에서 rows의 항목 행만 바꾼다. 행이 없으면 오류(행은 README에 손으로 둔다)"""
     lines = text.splitlines(keepends=True)
     head = next((i for i, l in enumerate(lines) if l.startswith("## 품질 지표")), None)
     if head is None:
         raise ToolError("README에 \"## 품질 지표\" 절이 없음")
+    end = next((i for i in range(head + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
     for key, value in rows.items():
-        new = f"| {key} | {value} |\n"
-        idx = next((i for i in range(head, len(lines)) if lines[i].startswith(f"| {key} |")), None)
-        if idx is not None:
-            lines[idx] = new
-            continue
-        anchor = next((i for i in range(head, len(lines)) if lines[i].startswith("| STP ↔ 시험 이름 |")), None)
-        if anchor is None:
-            raise ToolError("README 품질 지표 표에 \"STP ↔ 시험 이름\" 행이 없음")
-        lines.insert(anchor + 1, new)
+        idx = next((i for i in range(head, end) if lines[i].startswith(f"| {key} |")), None)
+        if idx is None:
+            raise ToolError(f"README 품질 지표 표에 \"{key}\" 행이 없음")
+        lines[idx] = f"| {key} | {value} |\n"
     return "".join(lines)
 
 
 def main(argv: list[str]) -> int:
     args = [a for a in argv if a != "--check"]
     if len(args) != 1:
-        print(__doc__.strip().splitlines()[-2].strip())
+        print("\n".join(__doc__.strip().splitlines()[-3:]))
         return 2
     try:
         reqs = parse_srs(SRS.read_text(encoding="utf-8"))
