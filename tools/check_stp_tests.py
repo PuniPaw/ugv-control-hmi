@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""STP(docs/04_STP.md)의 "테스트" 열에 적힌 이름이 실제로 존재하는지 확인한다 (STP 2.7: TC와 테스트 1:1).
+"""STP(docs/04_STP.md)의 "테스트" 열에 적힌 이름이 실제로 존재하는지 확인한다 (STP 2.7: 시험 하나는 TC 하나에만).
 
 - C++: `Suite.REQ_...` 이름을 gtest 실행 파일의 --gtest_list_tests 출력과 비교
 - Python: `test_REQ_...` 이름을 `pytest --collect-only`가 python/ sim/ detector/ tests/ 에서 모은 실제 시험과 비교
@@ -8,6 +8,8 @@
   (정규식으로 it("...")를 찾지 않는다: 따옴표 종류, test(), it.each 등을 놓치지 않도록. hmi/에서 npm install 필요)
 
 RTM(06)을 grep으로 만들 때 이름이 어긋나면 그 TC가 "시험 없음"으로 보이므로, 어긋나면 실패한다.
+시험 하나는 TC 하나에만 속하고, 시험 이름의 REQ ID는 그 시험을 적은 TC의 요구사항과 같아야 한다(STP 2.7).
+어긋나면 RTM이 TC ID로 이은 요구사항과 시험 이름으로 이은 요구사항이 달라지므로 실패한다.
 
 반대 방향도 검사한다: 코드의 시험 이름에 붙은 REQ ID 중 하나라도 SRS(docs/01_SRS.md)에 없으면 실패한다
 (이름에 ID가 여러 개면 전부 대조한다). 시험 하나는 요구사항 하나의 증거이므로(STP 2.7), 서로 다른 REQ ID가
@@ -62,13 +64,17 @@ class StpRefs:
     - 표 행은 앞 공백을 무시하고 |로 시작하는 줄이다. 머리 행은 TC-로 시작하지 않고 다음 줄이 구분선(|---)인 행이다
     - 머리에 "테스트" 열이 있는 표의 TC 행은, 테스트 칸의 모든 항목이 시험 이름이나 시연 점검 참조여야 하고
       시험 이름이나 시연 점검 스크립트가 하나 이상 있어야 한다 (옵션만 있으면 오류)
-    - TC-로 시작하는 행인데 속한 표에 "테스트" 열이 없으면 그 행을 오류로 낸다"""
+    - TC-로 시작하는 행인데 속한 표에 "테스트" 열이 없으면 그 행을 오류로 낸다
+    - 같은 TC ID가 두 행에 있으면 오류로 낸다 (두 행이 한 TC로 합쳐져 shared 검사를 피하지 않도록)
+    - TC 행의 시험 이름마다 그 이름을 적은 TC를 모은다(tc_of) → TC 둘 이상(shared), TC와 다른 REQ ID(mismatched)"""
 
     def __init__(self, text: str):
         self.cpp: set[str] = set()
         self.py: set[str] = set()
         self.ts: set[str] = set()
         self.unparsed: list[str] = []
+        self.tc_of: dict[str, list[str]] = {}
+        self._tc_rows: set[str] = set()
         lines = text.splitlines()
         test_col: int | None = None
         for i, line in enumerate(lines):
@@ -90,6 +96,9 @@ class StpRefs:
 
     def _check_tc_row(self, cells: list[str], test_col: int | None) -> None:
         tc = cells[0]
+        if tc in self._tc_rows:
+            self.unparsed.append(f"{tc}: TC ID가 두 행에 있음")
+        self._tc_rows.add(tc)
         if test_col is None or test_col >= len(cells):
             self.unparsed.append(f"{tc}: 표에 \"테스트\" 열이 없음")
             return
@@ -99,6 +108,17 @@ class StpRefs:
         for r in refs:
             if not (self._kind(r) or r in NON_TEST_REFS or OPTION_REF.fullmatch(r)):
                 self.unparsed.append(f"{tc}: {r}")
+            elif (k := self._kind(r)) and tc not in self.tc_of.setdefault(k[1], []):
+                self.tc_of[k[1]].append(tc)
+
+    def shared(self) -> dict[str, list[str]]:
+        """TC 둘 이상에 적힌 시험 (STP 2.7: 시험 하나는 TC 하나에만)"""
+        return {t: tcs for t, tcs in sorted(self.tc_of.items()) if len(tcs) > 1}
+
+    def mismatched(self) -> list[tuple[str, str]]:
+        """(TC, 시험): 시험 이름의 REQ ID가 TC ID의 요구사항과 다름. RTM의 두 연결 길이 어긋난다 (STP 2.7)"""
+        return [(tc, t) for t, tcs in sorted(self.tc_of.items()) for tc in tcs
+                if req_ids(t) != ["REQ-" + "-".join(tc.split("-")[1:3])]]
 
     @staticmethod
     def _kind(r: str) -> tuple[str, str] | None:
@@ -218,7 +238,7 @@ def req_ids(test_name: str) -> list[str]:
 
 
 def has_multiple_req_ids(test_name: str) -> bool:
-    """서로 다른 REQ ID가 둘 이상. RTM grep이 한 시험을 두 요구사항에 이어 TC와 시험 1:1이 깨진다 (STP 2.7)"""
+    """서로 다른 REQ ID가 둘 이상. RTM grep이 한 시험을 두 요구사항에 잇는다 (STP 2.7)"""
     return len(req_ids(test_name)) > 1
 
 
@@ -243,6 +263,12 @@ def main() -> int:
     unparsed = stp.unparsed
     for item in unparsed:
         print(f"STP 테스트 칸에서 해석하지 못한 항목: {item}")
+    shared = stp.shared()
+    for name, tcs in shared.items():
+        print(f"TC 둘 이상에 적힌 테스트: {name} ({', '.join(tcs)})")
+    mismatched = stp.mismatched()
+    for tc, name in mismatched:
+        print(f"TC와 다른 REQ ID를 단 테스트: {tc}: {name}")
     known = srs_ids()  # SRS는 한 번만 읽는다
     try:
         areas = tuple(sorted({rid.split("-")[1] for rid in known}))
@@ -260,7 +286,7 @@ def main() -> int:
         print(f"SRS에 없는 REQ ID를 단 테스트: {name} ({', '.join(ids)})")
     print(f"STP 테스트 이름 {len(cpp) + len(py) + len(ts)}개 확인, 불일치 {len(missing)}개. "
           f"코드의 REQ 시험 {sum(1 for n in code if req_ids(n))}개 중 SRS에 없는 ID를 단 시험 {len(unknown)}개")
-    return 1 if missing or unknown or unparsed or malformed or multiple else 0
+    return 1 if missing or unknown or unparsed or malformed or multiple or shared or mismatched else 0
 
 
 if __name__ == "__main__":

@@ -5,9 +5,9 @@
 | 문서번호 | UGVC-RTM-001 |
 | 시스템 | AI 표적 탐지 기반 UGV 원격 관제 시스템 (가칭 UGVC) |
 | 작성일 | 2026-12-07 |
-| 입력 | UGVC-SRS-001 v0.18, UGVC-STP-001 v0.49, 실제 시험 목록(gtest·pytest·vitest) |
+| 입력 | UGVC-SRS-001 v0.18, UGVC-STP-001 v0.51, 실제 시험 목록(gtest·pytest·vitest) |
 
-> 이 문서는 `tools/rtm.py`가 만든다. 손으로 고치지 않는다. 입력 문서나 시험이 바뀌면 다시 만들고, `tools/rtm.py <ugvc_tests> --check`가 저장된 문서가 낡았는지 본다. 생성 문서라 개정 이력을 따로 두지 않는다(입력 문서의 개정 이력과 Git 이력이 대신한다).
+> 이 문서는 `tools/rtm.py`가 만든다. 손으로 고치지 않는다. 입력 문서나 시험이 바뀌면 다시 만들고, `tools/rtm.py <ugvc_tests> --check`가 저장된 문서가 낡았는지 본다. 생성 문서라 개정 이력을 따로 두지 않는다(입력 문서의 개정 이력과 Git 이력이 대신한다. 사용자 결정, PR #86 리뷰).
 
 ## 1. 읽는 법
 
@@ -21,26 +21,26 @@
 | 항목 | 값 |
 |---|---|
 | 요구사항 | 39개 (MVP 34, 고도화 5) |
-| 상태 | **TC 없음** 1, **시험 없음** 1, 범위 밖(고도화) 5, 추적됨 32 |
-| TC | 309개 (U250 I41 D17 R1) |
-| TC가 가리키는 시험 이름 | 348개, 코드에 없는 이름 0개 |
-| 실제 시험 | gtest 147, vitest 119, pytest 267 (도구 자체 시험 포함) |
-| 정합성 점검 (4장) | TC와 다른 REQ ID를 단 시험 1, TC 두 개 이상에 적힌 시험 3, STP 밖 REQ 시험 57 |
+| 상태 | **TC 없음** 1, 범위 밖(고도화) 5, 추적됨 33 |
+| TC | 313개 (U253 I42 D17 R1) |
+| TC가 가리키는 시험 이름 | 373개, 코드에 없는 이름 0개 |
+| 실제 시험 | gtest 147, vitest 119, pytest 270 (도구 자체 시험 포함) |
+| 정합성 점검 (4장) | TC와 다른 REQ ID를 단 시험 0, TC 두 개 이상에 적힌 시험 0, 보조 시험 32 |
 
 ## 3. 요구사항별 추적
 
-| 요구사항 | 검증 | 단계 | TC | 수준 | 시험 | STP 밖 시험 | 상태 |
+| 요구사항 | 검증 | 단계 | TC | 수준 | 시험 | 보조 시험 | 상태 |
 |---|---|---|---|---|---|---|---|
-| [REQ-COM-001](#req-com-001) | T | MVP | TC-COM-001-01~05 | U4 I1 | 6 | 9 | 추적됨 |
-| [REQ-COM-002](#req-com-002) | T | MVP | TC-COM-002-01~14 | U14 | 14 | 15 | 추적됨 |
+| [REQ-COM-001](#req-com-001) | T | MVP | TC-COM-001-01~05 | U4 I1 | 10 | 5 | 추적됨 |
+| [REQ-COM-002](#req-com-002) | T | MVP | TC-COM-002-01~14 | U14 | 15 | 14 | 추적됨 |
 | [REQ-COM-003](#req-com-003) | T | MVP | TC-COM-003-01~09 | U9 | 9 | - | 추적됨 |
 | [REQ-COM-004](#req-com-004) | T | MVP | TC-COM-004-01~04 | U4 | 4 | 2 | 추적됨 |
 | [REQ-COM-005](#req-com-005) | T | MVP | TC-COM-005-01~09 | U8 I1 | 10 | 5 | 추적됨 |
 | [REQ-COM-006](#req-com-006) | T | MVP | TC-COM-006-01~06 | U6 | 6 | 2 | 추적됨 |
-| [REQ-COM-007](#req-com-007) | T | MVP | TC-COM-007-01~03 | U1 I2 | 3 | 3 | 추적됨 |
+| [REQ-COM-007](#req-com-007) | T | MVP | TC-COM-007-01~05 | U2 I3 | 6 | - | 추적됨 |
 | [REQ-COM-008](#req-com-008) | T | MVP | TC-COM-008-01~15 | I15 | 16 | - | 추적됨 |
 | [REQ-CMD-001](#req-cmd-001) | D | MVP | TC-CMD-001-01~13 | U11 D2 | 14 | - | 추적됨 |
-| [REQ-CMD-002](#req-cmd-002) | T | MVP | TC-CMD-002-01~10, 12~19 | U12 I6 | 43 | - | 추적됨 |
+| [REQ-CMD-002](#req-cmd-002) | T | MVP | TC-CMD-002-01~10, 12~19 | U12 I6 | 42 | - | 추적됨 |
 | [REQ-CMD-003](#req-cmd-003) | T | MVP | TC-CMD-003-01~06 | U4 I2 | 9 | - | 추적됨 |
 | [REQ-CMD-004](#req-cmd-004) | D | MVP | TC-CMD-004-01~03 | U2 D1 | 2 | - | 추적됨 |
 | [REQ-CMD-005](#req-cmd-005) | T | MVP | TC-CMD-005-01~03 | U2 I1 | 6 | - | 추적됨 |
@@ -56,7 +56,7 @@
 | [REQ-HMI-003](#req-hmi-003) | D | MVP | TC-HMI-003-01~08 | U7 D1 | 7 | - | 추적됨 |
 | [REQ-HMI-004](#req-hmi-004) | T | MVP | TC-HMI-004-01~12 | U9 D3 | 10 | - | 추적됨 |
 | [REQ-HMI-005](#req-hmi-005) | D | 고도화 | - | - | 0 | - | 범위 밖(고도화) |
-| [REQ-HMI-006](#req-hmi-006) | T | MVP | TC-HMI-006-01~22 | U20 D2 | 26 | - | 추적됨 |
+| [REQ-HMI-006](#req-hmi-006) | T | MVP | TC-HMI-006-01~13, 15~22 | U19 D2 | 26 | - | 추적됨 |
 | [REQ-HMI-007](#req-hmi-007) | T | MVP | TC-HMI-007-01~08 | U8 | 10 | - | 추적됨 |
 | [REQ-HMI-008](#req-hmi-008) | T | MVP | TC-HMI-008-01~16 | U13 D3 | 13 | - | 추적됨 |
 | [REQ-LOG-001](#req-log-001) | T | MVP | TC-LOG-001-01~09 | U7 I2 | 9 | - | 추적됨 |
@@ -68,7 +68,7 @@
 | [REQ-SAFE-001](#req-safe-001) | T | MVP | TC-SAFE-001-01~08 | U8 | 9 | 3 | 추적됨 |
 | [REQ-SAFE-002](#req-safe-002) | T | MVP | TC-SAFE-002-01~09 | U8 I1 | 11 | - | 추적됨 |
 | [REQ-SAFE-003](#req-safe-003) | T | MVP | TC-SAFE-003-01~03 | U2 I1 | 3 | - | 추적됨 |
-| [REQ-QUAL-001](#req-qual-001) | I | MVP | TC-QUAL-001-01 | R1 | 0 | 17 | **시험 없음** |
+| [REQ-QUAL-001](#req-qual-001) | I | MVP | TC-QUAL-001-01~04 | U3 R1 | 18 | - | 추적됨 |
 | [REQ-QUAL-002](#req-qual-002) | I | 고도화 | - | - | 0 | - | 범위 밖(고도화) |
 
 ### COM 통신
@@ -81,10 +81,10 @@
 
 | TC | 수준 | 시험 |
 |---|---|---|
-| TC-COM-001-01 | U | `Codec.REQ_COM_001_decode_telemetry` |
-| TC-COM-001-02 | U | `Codec.REQ_COM_001_decode_bounds` |
+| TC-COM-001-01 | U | `Codec.REQ_COM_001_decode_telemetry`<br>`test_REQ_COM_001_decode_telemetry` |
+| TC-COM-001-02 | U | `Codec.REQ_COM_001_decode_bounds`<br>`test_REQ_COM_001_decode_bounds` |
 | TC-COM-001-03 | U | `Codec.REQ_COM_001_encode_matches_vector`<br>`test_REQ_COM_001_encode_matches_vector` |
-| TC-COM-001-04 | U | `Validator.REQ_COM_001_reserved_bits_ignored` |
+| TC-COM-001-04 | U | `Validator.REQ_COM_001_reserved_bits_ignored`<br>`Codec.REQ_COM_001_reserved_bits_preserved_by_decoder`<br>`test_REQ_COM_001_reserved_bits_preserved_by_decoder` |
 | TC-COM-001-05 | I | `test_REQ_COM_001_10hz_no_loss` |
 
 #### REQ-COM-002
@@ -96,7 +96,7 @@
 | TC | 수준 | 시험 |
 |---|---|---|
 | TC-COM-002-01 | U | `Validator.REQ_COM_002_accepts_valid` |
-| TC-COM-002-02 | U | `Crc16.REQ_COM_002_standard_vector` |
+| TC-COM-002-02 | U | `Crc16.REQ_COM_002_standard_vector`<br>`test_REQ_COM_002_standard_vector` |
 | TC-COM-002-03 | U | `Validator.REQ_COM_002_rule1_too_short` |
 | TC-COM-002-04 | U | `Validator.REQ_COM_002_rule2_bad_sync` |
 | TC-COM-002-05 | U | `Validator.REQ_COM_002_rule3_bad_version` |
@@ -185,6 +185,8 @@
 | TC-COM-007-01 | U | `Heartbeat.REQ_COM_007_emits_1hz` |
 | TC-COM-007-02 | I | `test_REQ_COM_007_heartbeat_sent_while_vehicle_lost` |
 | TC-COM-007-03 | I | `test_REQ_COM_007_heartbeat_interval` |
+| TC-COM-007-04 | I | `test_REQ_COM_007_heartbeat_continues_when_stdout_reader_stalls`<br>`test_REQ_COM_007_heartbeat_continues_when_stderr_reader_stalls` |
+| TC-COM-007-05 | U | `LineSink.REQ_COM_007_publish_does_not_block_when_reader_stalls` |
 
 #### REQ-COM-008
 
@@ -223,7 +225,7 @@
 | TC-CMD-001-01 | U | `commands.test.ts > REQ_CMD_001 command text follows ICD 7.2 with coordinates only for WAYPOINT` |
 | TC-CMD-001-02 | U | `hmiController.test.ts > REQ_CMD_001 a command button only opens confirmation, cancel sends nothing, confirm sends once` |
 | TC-CMD-001-03 | U | `commands.test.ts > REQ_CMD_001 a sent record exists only for a confirmed draft and commands without a result are never pushed out` |
-| TC-CMD-001-04 | U | `hmiController.test.ts > REQ_CMD_001 each confirmed command has its own req_id and shows its cmd_result`<br>`commands.test.ts > REQ_CMD_001 results match our req_id once, a disconnect leaves pending commands unconfirmed and closes the confirmation` |
+| TC-CMD-001-04 | U | `hmiController.test.ts > REQ_CMD_001 each confirmed command has its own req_id and shows its cmd_result` |
 | TC-CMD-001-05 | U | `hmiController.test.ts > REQ_CMD_001 a command whose result was not received is never resent automatically after a disconnect`<br>`commands.test.ts > REQ_CMD_001 results match our req_id once, a disconnect leaves pending commands unconfirmed and closes the confirmation` |
 | TC-CMD-001-06 | U | `hmiController.test.ts > REQ_CMD_001 trying again is a new confirmed command with a new req_id, warned while the earlier one has no result`<br>`commands.test.ts > REQ_CMD_001 confirmation warns about an unresolved command of the same kind except STOP` |
 | TC-CMD-001-07 | U | `commands.test.ts > REQ_CMD_001 waypoint input accepts decimal degrees within ICD 7.2 ranges only` |
@@ -248,7 +250,7 @@
 | TC-CMD-002-04 | U | `CommandTrackerTest.REQ_CMD_002_ack_before_timeout_gives_accepted_with_attempts_and_stops_resending`<br>`CommandTrackerTest.REQ_CMD_002_ack_results_are_mapped` |
 | TC-CMD-002-05 | U | `CommandTrackerTest.REQ_CMD_002_same_req_id_while_pending_is_ignored_and_logged`<br>`CommandTrackerTest.REQ_CMD_002_resubmitted_req_id_gets_the_same_result_without_resending`<br>`CommandTrackerTest.REQ_CMD_002_recent_results_are_bounded`<br>`CommandTrackerTest.REQ_CMD_002_invalid_command_is_rejected_unless_its_req_id_is_in_use`<br>`CommandTrackerTest.REQ_CMD_002_concurrent_commands_have_independent_timers`<br>`CommandTrackerTest.REQ_CMD_002_late_ack_after_timeout_is_unknown_and_gives_no_result` |
 | TC-CMD-002-06 | U | `If03Command.REQ_CMD_002_stop_and_rtb_ignore_coordinates`<br>`If03Command.REQ_CMD_002_ts_is_optional`<br>`If03Command.REQ_CMD_002_waypoint_converts_to_e7_with_rounding`<br>`If03Command.REQ_CMD_002_waypoint_accepts_range_limits_and_integers`<br>`If03Command.REQ_CMD_002_waypoint_out_of_range_or_missing_or_non_finite_is_rejected_with_req_id`<br>`If03Command.REQ_CMD_002_overflowing_or_nan_number_is_rejected`<br>`If03Command.REQ_CMD_002_unknown_or_non_string_cmd_type_is_rejected_with_req_id`<br>`If03Command.REQ_CMD_002_bad_req_id_is_rejected_without_req_id`<br>`If03Command.REQ_CMD_002_malformed_input_is_rejected_without_req_id` |
-| TC-CMD-002-07 | U | `If03Command.REQ_CMD_002_cmd_result_json_shape`<br>`If03Command.REQ_CMD_002_cmd_result_without_cmd_id_is_null`<br>`If03Command.REQ_CMD_002_cmd_result_names_all_results`<br>`Codec.REQ_QUAL_001_command_matches_vectors`<br>`Codec.REQ_CMD_002_cmd_type_names` |
+| TC-CMD-002-07 | U | `If03Command.REQ_CMD_002_cmd_result_json_shape`<br>`If03Command.REQ_CMD_002_cmd_result_without_cmd_id_is_null`<br>`If03Command.REQ_CMD_002_cmd_result_names_all_results`<br>`Codec.REQ_CMD_002_cmd_type_names` |
 | TC-CMD-002-08 | I | `test_REQ_CMD_002_command_accepted_on_first_send`<br>`test_REQ_CMD_002_lost_first_send_is_retransmitted_after_1s`<br>`test_REQ_CMD_002_no_ack_times_out_after_three_retransmits`<br>`test_REQ_CMD_002_waypoint_is_relayed` |
 | TC-CMD-002-09 | I | `test_REQ_CMD_002_invalid_hmi_command_is_rejected_without_sending` |
 | TC-CMD-002-10 | U | `CommandTrackerTest.REQ_CMD_002_resend_schedule_does_not_drift_with_late_polls` |
@@ -532,8 +534,7 @@
 | TC-HMI-006-11 | D | `hmi/e2e/smoke.mjs` |
 | TC-HMI-006-12 | U | `hmiState.test.ts > REQ_HMI_006 data that keeps arriving late asks for a resync, on-time data does not` |
 | TC-HMI-006-13 | U | `hmiState.test.ts > REQ_HMI_006 one message with an absurd ts recovers through resync` |
-| TC-HMI-006-14 | U | `hmiState.test.ts > REQ_HMI_006 WAITING before the first stats of a connection, for at most 2s` |
-| TC-HMI-006-15 | U | `wsConnection.test.ts > REQ_HMI_006 resync() reconnects at once without counting a failure`<br>`view.test.ts > REQ_HMI_006 banner distinguishes first connect, disconnect with countdown, waiting, stale and ok` |
+| TC-HMI-006-15 | U | `wsConnection.test.ts > REQ_HMI_006 resync() reconnects at once without counting a failure` |
 | TC-HMI-006-16 | U | `hmiController.test.ts > REQ_HMI_006 a clock step is recovered by resync 5 to 5.25s after the first late stats and at most 6.25s after the step`<br>`hmiController.test.ts > REQ_HMI_006 after a quick resync the new baseline is FRESH and the track stays one segment`<br>`hmiController.test.ts > REQ_HMI_006 on-time data never triggers a resync` |
 | TC-HMI-006-17 | U | `hmiState.test.ts > REQ_HMI_006 GW time converts to HMI time through the connection baseline` |
 | TC-HMI-006-18 | U | `wsConnection.test.ts > REQ_HMI_006 connect attempts say why: first, retry with the failure count, resync` |
@@ -717,11 +718,14 @@
 
 > GW의 메시지 직렬화·역직렬화와 검증 규칙은 GoogleTest 단위 시험으로 모든 규칙을 검증하여야 한다.
 
-검증 I, 단계 MVP, 상태 **시험 없음**
+검증 I, 단계 MVP, 상태 추적됨
 
 | TC | 수준 | 시험 |
 |---|---|---|
 | TC-QUAL-001-01 | R | `tools/rtm.py` |
+| TC-QUAL-001-02 | U | `Bytes.REQ_QUAL_001_read_is_big_endian`<br>`Bytes.REQ_QUAL_001_write_is_big_endian`<br>`Bytes.REQ_QUAL_001_i32_negative_roundtrip`<br>`Frame.REQ_QUAL_001_encode_matches_vectors`<br>`Frame.REQ_QUAL_001_decode_header_matches_vectors`<br>`Frame.REQ_QUAL_001_header_roundtrip`<br>`test_REQ_QUAL_001_encode_matches_vectors`<br>`test_REQ_QUAL_001_decode_header_matches_vectors` |
+| TC-QUAL-001-03 | U | `Codec.REQ_QUAL_001_detection_matches_vectors`<br>`Codec.REQ_QUAL_001_ack_matches_vectors`<br>`test_REQ_QUAL_001_detection_matches_vector`<br>`test_REQ_QUAL_001_detection_length_must_match_count`<br>`test_REQ_QUAL_001_ack_matches_vector`<br>`test_REQ_QUAL_001_wrong_length_returns_none` |
+| TC-QUAL-001-04 | U | `Codec.REQ_QUAL_001_command_matches_vectors`<br>`test_REQ_QUAL_001_command_matches_vector`<br>`test_REQ_QUAL_001_parses_command_vectors`<br>`test_REQ_QUAL_001_waypoint_fields` |
 
 #### REQ-QUAL-002
 
@@ -731,29 +735,25 @@
 
 ## 4. 정합성 점검
 
-STP 2.7은 시험 하나를 요구사항 하나의 증거로 본다. 시험 이름의 REQ ID와 TC 표가 가리키는 요구사항이 같고, 시험 하나가 TC 하나에만 적혀야 두 길이 같은 표를 낸다. 아래는 그렇지 않은 곳이다(이슈 #52).
+STP 2.7은 시험 하나를 요구사항 하나의 증거로 본다. 시험 이름의 REQ ID와 TC 표가 가리키는 요구사항이 같고, 시험 하나가 TC 하나에만 적혀야 두 길이 같은 표를 낸다. 4.1·4.2는 이 규칙을 어긴 곳이며 `check_stp_tests.py`가 실패로 막는다.
 
 ### 4.1 TC와 다른 REQ ID를 단 시험
 
-- TC-CMD-002-07: `Codec.REQ_QUAL_001_command_matches_vectors` (REQ-QUAL-001)
+없음
 
 ### 4.2 TC 두 개 이상에 적힌 시험
 
-- `commands.test.ts > REQ_CMD_001 results match our req_id once, a disconnect leaves pending commands unconfirmed and closes the confirmation`: TC-CMD-001-04, TC-CMD-001-05
-- `hmiState.test.ts > REQ_HMI_006 WAITING before the first stats of a connection, for at most 2s`: TC-HMI-006-07, TC-HMI-006-14
-- `view.test.ts > REQ_HMI_006 banner distinguishes first connect, disconnect with countdown, waiting, stale and ok`: TC-HMI-006-09, TC-HMI-006-15
+없음
 
-### 4.3 STP에 없는 REQ 시험
+### 4.3 보조 시험
 
-이름에 REQ ID가 있지만 STP TC 표에 없는 시험이다. 요구사항 쪽에서는 이름으로 이어지지만 TC로는 이어지지 않는다.
+이름에 REQ ID가 있지만 TC에 적지 않은 시험이다(STP 2.7). 합격 기준보다 좁은 세부(다른 층의 필드 형식, 경계, 리뷰 결함의 회귀)를 보며, 기준 시험으로 매번 돌고 이름으로 요구사항에 이어진다.
 
 - REQ-AI-001: `If03.REQ_AI_001_detection_fields`
-- REQ-COM-001: `Codec.REQ_COM_001_reserved_bits_preserved_by_decoder`, `GatewayFixture.REQ_COM_001_accepted_rx_time_matches_link`, `If03.REQ_COM_001_engineering_units_reparse_to_nearest_double`, `If03.REQ_COM_001_reserved_bits_not_relayed`, `If03.REQ_COM_001_telemetry_engineering_units`, `Validator.REQ_COM_001_accepted_telemetry_fields`, `test_REQ_COM_001_decode_bounds`, `test_REQ_COM_001_decode_telemetry`, `test_REQ_COM_001_reserved_bits_preserved_by_decoder`
-- REQ-COM-002: `Codec.REQ_COM_002_detection_length_must_match_count`, `Codec.REQ_COM_002_telemetry_wrong_length`, `Crc16.REQ_COM_002_empty_input_is_init`, `Crc16.REQ_COM_002_single_bit_flip_changes_crc`, `Frame.REQ_COM_002_crc_field_covers_header_and_payload`, `Frame.REQ_COM_002_short_input_returns_nullopt`, `Frame.REQ_COM_002_vector_file_crc_check`, `Validator.REQ_COM_002_accepted_frame_carries_decoded_message`, `test_REQ_COM_002_check_frame_matches_gateway_rules_1_to_7`, `test_REQ_COM_002_crc_field_covers_header_and_payload`, `test_REQ_COM_002_oversize_datagram_counted_as_length`, `test_REQ_COM_002_short_input_returns_none`, `test_REQ_COM_002_standard_vector`, `test_REQ_COM_002_telemetry_wrong_length`, `test_REQ_COM_002_vector_file_crc_check`
+- REQ-COM-001: `GatewayFixture.REQ_COM_001_accepted_rx_time_matches_link`, `If03.REQ_COM_001_engineering_units_reparse_to_nearest_double`, `If03.REQ_COM_001_reserved_bits_not_relayed`, `If03.REQ_COM_001_telemetry_engineering_units`, `Validator.REQ_COM_001_accepted_telemetry_fields`
+- REQ-COM-002: `Codec.REQ_COM_002_detection_length_must_match_count`, `Codec.REQ_COM_002_telemetry_wrong_length`, `Crc16.REQ_COM_002_empty_input_is_init`, `Crc16.REQ_COM_002_single_bit_flip_changes_crc`, `Frame.REQ_COM_002_crc_field_covers_header_and_payload`, `Frame.REQ_COM_002_short_input_returns_nullopt`, `Frame.REQ_COM_002_vector_file_crc_check`, `Validator.REQ_COM_002_accepted_frame_carries_decoded_message`, `test_REQ_COM_002_check_frame_matches_gateway_rules_1_to_7`, `test_REQ_COM_002_crc_field_covers_header_and_payload`, `test_REQ_COM_002_oversize_datagram_counted_as_length`, `test_REQ_COM_002_short_input_returns_none`, `test_REQ_COM_002_telemetry_wrong_length`, `test_REQ_COM_002_vector_file_crc_check`
 - REQ-COM-004: `GatewayFixture.REQ_COM_004_transitions_carry_source_in_order`, `If03.REQ_COM_004_link_status_fields`
 - REQ-COM-005: `GatewayFixture.REQ_COM_005_stats_loss_rate`, `If03.REQ_COM_005_empty_loss_rate_is_null`, `If03.REQ_COM_005_snapshot_reports_each_source`, `If03.REQ_COM_005_stats_fields`, `LossRate.REQ_COM_005_slot_reuse_clears_old_counts`
 - REQ-COM-006: `GatewayFixture.REQ_COM_006_no_rebase_while_connected`, `GatewayFixture.REQ_COM_006_order_counted`
-- REQ-COM-007: `LineSink.REQ_COM_007_publish_does_not_block_when_reader_stalls`, `test_REQ_COM_007_heartbeat_continues_when_stderr_reader_stalls`, `test_REQ_COM_007_heartbeat_continues_when_stdout_reader_stalls`
-- REQ-QUAL-001: `Bytes.REQ_QUAL_001_i32_negative_roundtrip`, `Bytes.REQ_QUAL_001_read_is_big_endian`, `Bytes.REQ_QUAL_001_write_is_big_endian`, `Codec.REQ_QUAL_001_ack_matches_vectors`, `Codec.REQ_QUAL_001_detection_matches_vectors`, `Frame.REQ_QUAL_001_decode_header_matches_vectors`, `Frame.REQ_QUAL_001_encode_matches_vectors`, `Frame.REQ_QUAL_001_header_roundtrip`, `test_REQ_QUAL_001_ack_matches_vector`, `test_REQ_QUAL_001_command_matches_vector`, `test_REQ_QUAL_001_decode_header_matches_vectors`, `test_REQ_QUAL_001_detection_length_must_match_count`, `test_REQ_QUAL_001_detection_matches_vector`, `test_REQ_QUAL_001_encode_matches_vectors`, `test_REQ_QUAL_001_parses_command_vectors`, `test_REQ_QUAL_001_waypoint_fields`, `test_REQ_QUAL_001_wrong_length_returns_none`
 - REQ-SAFE-001: `test_REQ_SAFE_001_heartbeat_watch_3s`, `test_REQ_SAFE_001_never_received_expires_from_start`, `test_REQ_SAFE_001_parses_heartbeat`
 
