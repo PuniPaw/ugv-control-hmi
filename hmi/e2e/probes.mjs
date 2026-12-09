@@ -31,7 +31,7 @@ export function timeVideoOnmessage() {
 }
 
 /**
- * 텔레메트리 화면 반영 (REQ-PERF-001, STP TC-PERF-001-02): 상태 패널 차량 섹션의 data-seq가 바뀌면, 그 변경이 들어간
+ * 텔레메트리 화면 반영 (REQ-PERF-001, STP TC-PERF-001-01): 상태 패널 차량 섹션의 data-seq가 바뀌면, 그 변경이 들어간
  * 화면 프레임의 requestAnimationFrame 시각(그리기 직전, 벽시계 ms)을 window.__telemetryShown에 쌓는다.
  * 시계는 옮기지 않은 벽시계다(smoke --clock-skew): Playwright는 init 스크립트끼리의 실행 순서를 정하지 않으므로,
  * 시계를 옮기는 스크립트가 먼저 돌았으면 그것이 남긴 window.__realDateNow를, 아니면 지금의 Date.now를 쓴다.

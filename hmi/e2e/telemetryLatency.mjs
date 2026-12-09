@@ -1,10 +1,12 @@
 // 텔레메트리 송신 → HMI 화면 반영 지연의 짝짓기와 판정 기준 (REQ-PERF-001, STP 3.34).
-// 시연 점검(smoke.mjs 2단계)과 지연 실측(latency.mjs)이 함께 쓰고, 단위 시험(tests/telemetryLatency.test.ts)이 고정한다.
+// 시연 점검(smoke.mjs 2단계)과 지연 실측(latency.mjs)이 함께 쓰고, 도구 자체 시험(tests/telemetryLatency.test.ts, STP 2.7 예외)이 고정한다.
 
 /** SRS REQ-PERF-001: p95 상한(ms) */
 export const TELEMETRY_P95_LIMIT_MS = 100;
 /** 실측(latency.mjs)에서 요구하는 초당 표본 수: SIM 10Hz의 9할. 덜 나오면 송신 기록이나 화면 기록이 끊긴 것 */
 export const TELEMETRY_MIN_SAMPLES_PER_S = 9;
+/** 시연 점검(smoke.mjs 2단계, 약 4초)에서 요구하는 표본 수 (STP TC-PERF-001-01) */
+export const TELEMETRY_SMOKE_MIN_SAMPLES = 30;
 
 /**
  * sent는 SIM 한 번 실행에서 보낸 순서의 {seq, ts}(ts = 헤더 timestamp, SIM 송신 시각 ms), shown은 화면 기록
