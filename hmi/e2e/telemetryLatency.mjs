@@ -10,7 +10,7 @@ export const TELEMETRY_SMOKE_MIN_SAMPLES = 30;
 
 /**
  * sent는 SIM 한 번 실행에서 보낸 순서의 {seq, ts}(ts = 헤더 timestamp, SIM 송신 시각 ms), shown은 화면 기록
- * (probes.mjs recordShownTelemetry)의 {seq, at}, readAt은 화면 기록을 읽은 뒤의 벽시계 ms다.
+ * (probes.mjs recordShownTelemetry)의 {seq, at}, readAt은 화면 기록을 읽은 시각(같은 벽시계 ms, probes.mjs __readTelemetryShown)이다.
  * - 보낸 것마다 그 seq 이상이 처음 화면에 나온 시각까지를 잰다. 한 화면 프레임 안에 다음 텔레메트리가 와서 덮인 seq는
  *   덮은 쪽이 나온 시각으로 센다(covered, 위로 어림).
  * - 아직 화면에 안 나온 것: 읽은 시각에 이미 상한(100ms)보다 오래됐으면 readAt − ts를 표본으로 넣는다(late, 실제

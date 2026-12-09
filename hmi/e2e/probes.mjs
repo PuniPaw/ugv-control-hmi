@@ -35,11 +35,13 @@ export function timeVideoOnmessage() {
  * 화면 프레임의 requestAnimationFrame 시각(그리기 직전, 벽시계 ms)을 window.__telemetryShown에 쌓는다.
  * 시계는 옮기지 않은 벽시계다(smoke --clock-skew): Playwright는 init 스크립트끼리의 실행 순서를 정하지 않으므로,
  * 시계를 옮기는 스크립트가 먼저 돌았으면 그것이 남긴 window.__realDateNow를, 아니면 지금의 Date.now를 쓴다.
- * 짝짓기와 판정은 telemetryLatency.mjs.
+ * 기록은 window.__readTelemetryShown()으로 읽는다: 기록과 읽은 시각(readAt)을 같은 시계로 한 번에 준다(Node에서 따로
+ * 찍으면 그 사이 반영된 송신이 미반영으로 셈). 짝짓기와 판정은 telemetryLatency.mjs.
  */
 export function recordShownTelemetry() {
   const now = window.__realDateNow ?? Date.now.bind(Date);
   window.__telemetryShown = [];
+  window.__readTelemetryShown = () => ({ shown: window.__telemetryShown.slice(), readAt: now() });
   new MutationObserver(() => {
     const seq = Number(document.querySelector('[data-testid="vehicle"]')?.dataset.seq);
     if (!Number.isInteger(seq)) return;

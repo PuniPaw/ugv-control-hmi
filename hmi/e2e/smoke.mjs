@@ -310,11 +310,7 @@ async function scenario(browser) {
   const n2 = await drawnPoints();
   if (!(n2 >= n1 + 20)) throw new Error(`궤적이 늘지 않음: ${n1} -> ${n2} (3초, 10Hz)`);
   // REQ-PERF-001: SIM 송신(헤더 timestamp) → 그 seq 이상이 상태 패널에 반영된 화면 프레임. 같은 PC라 두 벽시계가 같다
-  // 읽은 시각은 기록과 같은 evaluate 안에서 같은 벽시계로 찍는다(Node에서 따로 찍으면 그 사이 반영된 송신이 미반영으로 셈)
-  const { shown: shownTelemetry, readAt } = await page.evaluate(() => ({
-    shown: window.__telemetryShown,
-    readAt: (window.__realDateNow ?? Date.now.bind(Date))(),
-  }));
+  const { shown: shownTelemetry, readAt } = await page.evaluate(() => window.__readTelemetryShown());
   const perf = telemetryLatency(sim.sent.slice(perfFrom), shownTelemetry, readAt);
   step(`   텔레메트리 → 화면 p50 ${perf.p50}ms · p95 ${perf.p95}ms · 최대 ${perf.max}ms (표본 ${perf.samples}개, 다음 것에 덮여 함께 반영 ${perf.covered}개, 반영 안 됨 ${perf.late}개)`);
   if (!(perf.samples >= TELEMETRY_SMOKE_MIN_SAMPLES && 0 <= perf.p50 && perf.p95 <= TELEMETRY_P95_LIMIT_MS)) {
