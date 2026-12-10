@@ -128,9 +128,9 @@ async function measure(browser) {
   }
   const netAfter = remote ? netCounters() : null;
   const { shown, msgMs, telemetryShown } = await page.evaluate(() => ({
-    shown: window.__shown, msgMs: window.__videoMsgMs, telemetryShown: window.__telemetryShown,
+    shown: window.__shown, msgMs: window.__videoMsgMs, telemetryShown: window.__readTelemetryShown(),
   }));
-  const telemetry = telemetryLatency(sim.sent.slice(telemetryFrom), telemetryShown, Date.now());
+  const telemetry = telemetryLatency(sim.sent.slice(telemetryFrom), telemetryShown.shown, telemetryShown.readAt);
   // 판정은 요약보다 먼저: 표본 없는 창(null)이나 계측하지 못한 onmessage가 요약값(최대)에 섞여 그럴듯한 수로 나오지 않게
   if (errors.length) throw new Error(`페이지 오류: ${errors.join(" | ")}`);
   if (rows.some((r) => r.p50 === null || r.p95 === null)) throw new Error(`표본이 없는 창이 있음 (영상 또는 탐지 결과가 끊김): ${JSON.stringify(rows)}`);

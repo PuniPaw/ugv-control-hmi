@@ -1,11 +1,11 @@
-// 텔레메트리 송신 → 화면 반영 지연의 짝짓기와 판정 (e2e/telemetryLatency.mjs, STP TC-PERF-001-01).
-// describe 없음: it 제목이 STP의 시험 이름이다.
+// 텔레메트리 송신 → 화면 반영 지연의 짝짓기와 판정 (e2e/telemetryLatency.mjs).
+// 측정 도구 자체 시험이라 REQ ID를 달지 않는다(STP 2.7 예외). 요구사항은 시연 점검 TC-PERF-001-01로 추적한다.
 import { expect, it } from "vitest";
 import { TELEMETRY_P95_LIMIT_MS, telemetryLatency } from "../e2e/telemetryLatency.mjs";
 
 const sent = (n: number) => Array.from({ length: n }, (_, i) => ({ seq: i, ts: 1000 + 100 * i }));
 
-it("REQ_PERF_001 telemetry latency pairs each send with the first shown seq at or after it, counts unshown sends older than the limit, and fails a display stall", () => {
+it("telemetry latency pairs each send with the first shown seq at or after it, counts unshown sends older than the limit, and fails a display stall", () => {
   // 짝짓기·덮임·최근접 순위: 1은 2에 덮여 2가 나온 시각으로, 4는 아직 전달 중(읽은 시각까지 50ms)
   const s = [{ seq: 0, ts: 0 }, { seq: 1, ts: 100 }, { seq: 2, ts: 200 }, { seq: 3, ts: 300 }, { seq: 4, ts: 450 }];
   const shown = [{ seq: 0, at: 5 }, { seq: 2, at: 215 }, { seq: 3, at: 320 }];
