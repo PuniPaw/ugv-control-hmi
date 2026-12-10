@@ -210,8 +210,17 @@ def test_REQ_CMD_003_listen_duplicate_gets_same_ack(sim, capsys):
     send(_frame(Command(5, CmdType.RTB)))
     acks = [_recv_ack(gw)[1] for _ in range(2)]
     assert acks == [Ack(5, AckResult.ACCEPTED)] * 2
-    lines = [json.loads(l) for l in capsys.readouterr().out.splitlines() if '"command"' in l]
-    assert [l["executed"] for l in lines] == [True, False]
+    assert [l["executed"] for l in _command_lines(capsys, 2)] == [True, False]
+
+
+def _command_lines(capsys, n):
+    """SIM 스레드가 출력한 command 줄을 n개가 될 때까지(0.5초 안) 모은다.
+    SIM은 ACK를 보낸 뒤에 줄을 출력하므로, ACK를 받은 직후에는 아직 없을 수 있다 (이슈 #41)."""
+    lines, deadline = [], time.monotonic() + 0.5
+    while len(lines) < n and time.monotonic() < deadline:
+        lines += [json.loads(l) for l in capsys.readouterr().out.splitlines() if '"command"' in l]
+        time.sleep(0.005)
+    return lines
 
 
 def test_REQ_CMD_006_listen_rejects_invalid_over_udp(sim):
